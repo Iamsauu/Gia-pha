@@ -167,3 +167,41 @@ body:not([data-view="tree"]) .tree-guide { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+/* Admin editing */
+.btn-admin { width: auto; padding: 0 12px; font: 600 13px var(--font-sans); white-space: nowrap; }
+body.is-admin .btn-admin { color: #fff; background: var(--accent-primary); border-color: var(--accent-primary); }
+.admin-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; border-bottom: 1px solid var(--border-color); background: color-mix(in srgb, var(--accent-primary) 12%, var(--bg-card-solid)); color: var(--text-main); font: 13px var(--font-sans); }
+.admin-banner[hidden] { display: none; }
+.admin-banner > span { flex: 1 1 260px; }
+.admin-banner .tool-button { min-height: 36px; }
+.node-admin-actions { display: none; }
+body.is-admin .node-admin-actions { display: inline; }
+.node-admin-button { cursor: pointer; }
+.node-admin-button circle { fill: var(--bg-card-solid); stroke: var(--accent-primary); stroke-width: 1.5; }
+.node-admin-button text { fill: var(--accent-primary); font: 700 13px var(--font-sans); pointer-events: none; }
+.node-admin-button.admin-delete circle { stroke: #dc2626; }
+.node-admin-button.admin-delete text { fill: #dc2626; }
+.node-admin-button:hover circle, .node-admin-button:focus-visible circle { stroke-width: 3; }
+.admin-dialog { margin: auto; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 20px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-card-solid); color: var(--text-main); font: 14px var(--font-sans); box-shadow: var(--shadow-lg); }
+.admin-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+.admin-dialog h2 { margin: 0 0 12px; font: 600 20px var(--font-display); }
+.admin-dialog fieldset { margin: 12px 0; padding: 8px 12px 12px; border: 1px solid var(--border-color); border-radius: 9px; }
+.admin-dialog legend { padding: 0 6px; font-weight: 600; }
+.admin-field { display: grid; gap: 4px; margin-top: 8px; }
+.admin-field span { color: var(--text-muted); font-size: 12px; }
+.admin-field input, .admin-field select, .admin-field textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-app); color: var(--text-main); font: 14px var(--font-sans); }
+.admin-field :focus { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
+.admin-intro { margin: 0 0 4px; color: var(--text-muted); }
+.admin-changes { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; }
+.admin-changes dt { color: var(--text-muted); }
+.admin-changes dd { margin: 0; overflow-wrap: anywhere; }
+.admin-changes del { color: #dc2626; }
+.admin-changes ins { color: var(--accent-primary); text-decoration: none; font-weight: 600; }
+.admin-warning { color: #dc2626; font-weight: 600; }
+.admin-error { margin: 12px 0 0; color: #dc2626; }
+.admin-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.tool-button.admin-primary { color: #fff; background: var(--accent-primary); border-color: var(--accent-primary); }
+.tool-button.admin-danger { color: #fff; background: #dc2626; border-color: #dc2626; }
+.admin-banner .tool-button.admin-danger { color: #dc2626; background: var(--bg-card-solid); }
+@media (max-width: 768px) { .admin-changes { grid-template-columns: 1fr; } .admin-changes dd { margin-bottom: 6px; } }
