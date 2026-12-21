@@ -203,5 +203,4 @@ body.is-admin .node-admin-actions { display: inline; }
 .admin-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .tool-button.admin-primary { color: #fff; background: var(--accent-primary); border-color: var(--accent-primary); }
 .tool-button.admin-danger { color: #fff; background: #dc2626; border-color: #dc2626; }
-.admin-banner .tool-button.admin-danger { color: #dc2626; background: var(--bg-card-solid); }
 @media (max-width: 768px) { .admin-changes { grid-template-columns: 1fr; } .admin-changes dd { margin-bottom: 6px; } }

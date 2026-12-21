@@ -1,0 +1,47 @@
+rules_version = '2';
+
+// Access rules for the family tree. Publish them in Firebase console >
+// Firestore > Rules, or with `firebase deploy --only firestore:rules`.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // An admin is a signed-in user whose UID has a document in /admins.
+    // Add admins in the Firebase console; nobody can do it from the site.
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidTree() {
+      let tree = request.resource.data;
+      return tree.keys().hasOnly(["data", "version", "updatedAt", "updatedBy"])
+        && tree.data is string && tree.data.size() < 900000
+        && tree.updatedAt == request.time
+        && tree.updatedBy == request.auth.token.email;
+    }
+
+    // Everyone can read the tree; admins replace it one version at a time.
+    match /family/tree {
+      allow read: if true;
+      allow create: if isAdmin() && isValidTree() && request.resource.data.version == 1;
+      allow update: if isAdmin() && isValidTree()
+        && request.resource.data.version == resource.data.version + 1;
+      allow delete: if false;
+    }
+
+    // Each save keeps the replaced tree here. Admins can read it; nobody can change it.
+    match /history/{entry} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(["data", "version", "replacedAt", "replacedBy", "summary"])
+        && request.resource.data.replacedAt == request.time
+        && request.resource.data.replacedBy == request.auth.token.email;
+      allow update, delete: if false;
+    }
+
+    // A signed-in user may check only their own admin entry.
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+  }
+}

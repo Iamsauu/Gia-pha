@@ -1,33 +1,11 @@
 // Admin editing: add, edit and delete family members directly on the tree.
-// The site is static, so the password only hides the editing tools: anyone who
-// reads this file can bypass it. Edits are stored in this browser
-// (localStorage) until they are downloaded and committed to the repository.
-// Change the password with: node tools/set-admin-password.js "<new password>"
-const ADMIN_PASSWORD = {
-  salt: "e31f3fb99549d76e",
-  hash: "1512ed6becb987d769d0262ba48186b8dc95d5e453aee9e4a3403f1f4610bd66"
-};
-
+// Visitors read the tree from Firestore; admins sign in with Google and may
+// write only if their UID is listed in the "admins" collection (see
+// firestore.rules and docs/admin.md). Without a Firebase config the page shows
+// the embedded data read-only.
 class GiaPhaAdmin {
-  static STORAGE_KEY = "giapha-admin-data";
-  static SESSION_KEY = "giapha-admin-session";
   static ROLES = [["husband", "Chồng"], ["wife", "Vợ"]];
   static PERSON_FIELDS = [["name", "Họ tên"], ["title", "Vai vế"], ["alias", "Hiệu"], ["anniversary", "Ngày giỗ (ngày-tháng âm lịch)"], ["notes", "Ghi chú"]];
-
-  static loadSavedData() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(GiaPhaAdmin.STORAGE_KEY));
-      return saved?.id && saved.children ? saved : null;
-    } catch {
-      return null;
-    }
-  }
-
-  static async hashPassword(password) {
-    const bytes = new TextEncoder().encode(`${ADMIN_PASSWORD.salt}:${password}`);
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
-    return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
-  }
 
   static slug(text) {
     return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d")
@@ -47,17 +25,69 @@ class GiaPhaAdmin {
     return 1 + (node.children || []).reduce((sum, child) => sum + GiaPhaAdmin.count(child), 0);
   }
 
-  constructor(visualizer, publishedData) {
+  constructor(visualizer) {
     this.visualizer = visualizer;
-    this.publishedData = publishedData;
-    this.isAdmin = sessionStorage.getItem(GiaPhaAdmin.SESSION_KEY) === "1";
+    this.store = null;
+    this.user = null;
+    this.isAdmin = false;
+    this.version = 0; // Database version the page shows; 0 means the embedded copy.
+    this.status = "";
     this.buildUi();
     visualizer.onAdminAction = (action, nodeId) => this.handleAction(action, nodeId);
     this.refresh();
+    this.connect();
   }
 
   get data() {
     return this.visualizer.rawData;
+  }
+
+  async connect() {
+    const config = window.GIAPHA_FIREBASE_CONFIG;
+    if (!config) {
+      this.loginButton.hidden = true;
+      return;
+    }
+    try {
+      const { createStore, ConflictError } = await import("./firebase-store.js");
+      this.ConflictError = ConflictError;
+      this.store = createStore(config);
+    } catch (error) {
+      console.warn("Không tải được Firebase, đang dùng dữ liệu có sẵn.", error);
+      this.loginButton.hidden = true;
+      return;
+    }
+    this.store.onUserChange(user => this.handleUser(user));
+    await this.reload();
+  }
+
+  async reload() {
+    try {
+      const stored = await this.store.loadTree();
+      if (stored) {
+        this.version = stored.version;
+        this.visualizer.replaceData(stored.data);
+      }
+      return true;
+    } catch (error) {
+      console.warn("Không đọc được dữ liệu từ Firestore, đang dùng dữ liệu có sẵn.", error);
+      return false;
+    }
+  }
+
+  async handleUser(user) {
+    this.user = user;
+    this.isAdmin = false;
+    if (user) {
+      try {
+        this.isAdmin = await this.store.isAdmin(user);
+      } catch (error) {
+        console.warn("Không kiểm tra được quyền quản trị.", error);
+      }
+    }
+    this.refresh();
+    if (user && !this.isAdmin && this.signingIn) this.showNotAdmin(user);
+    this.signingIn = false;
   }
 
   buildUi() {
@@ -65,16 +95,16 @@ class GiaPhaAdmin {
     this.loginButton.id = "btn-admin";
     this.loginButton.type = "button";
     this.loginButton.className = "btn-control btn-admin";
-    this.loginButton.addEventListener("click", () => this.isAdmin ? this.logout() : this.openLogin());
+    this.loginButton.addEventListener("click", () => this.user ? this.logout() : this.login());
     document.querySelector(".header-actions").append(this.loginButton);
 
     this.banner = document.createElement("div");
     this.banner.className = "admin-banner";
     this.banner.hidden = true;
     this.bannerText = document.createElement("span");
-    const download = this.makeButton("Tải family_tree.json", "tool-button", () => this.download());
-    this.discardButton = this.makeButton("Bỏ mọi thay đổi", "tool-button admin-danger", () => this.discard());
-    this.banner.append(this.bannerText, download, this.discardButton);
+    this.bannerText.setAttribute("role", "status");
+    const download = this.makeButton("Tải bản sao JSON", "tool-button", () => this.download());
+    this.banner.append(this.bannerText, download);
     document.querySelector(".view-toolbar").after(this.banner);
 
     this.dialog = document.createElement("dialog");
@@ -94,14 +124,10 @@ class GiaPhaAdmin {
 
   refresh() {
     document.body.classList.toggle("is-admin", this.isAdmin);
-    this.loginButton.textContent = this.isAdmin ? "Thoát quản trị" : "Quản trị";
-    this.loginButton.title = this.isAdmin ? "Thoát chế độ quản trị" : "Đăng nhập quản trị";
-    const hasLocalEdits = Boolean(localStorage.getItem(GiaPhaAdmin.STORAGE_KEY));
-    this.banner.hidden = !this.isAdmin && !hasLocalEdits;
-    this.discardButton.hidden = !hasLocalEdits;
-    this.bannerText.textContent = hasLocalEdits
-      ? "Bản gia phả trên máy này có thay đổi chưa xuất bản. Tải family_tree.json và cập nhật kho mã để mọi người cùng thấy."
-      : "Chế độ quản trị: dùng các nút ✎ + ✕ trên từng thẻ để sửa cây. Mọi thay đổi đều cần xác nhận trước khi lưu.";
+    this.loginButton.textContent = this.user ? "Đăng xuất" : "Quản trị";
+    this.loginButton.title = this.user ? `Đăng xuất ${this.user.email}` : "Đăng nhập quản trị bằng Google";
+    this.banner.hidden = !this.isAdmin;
+    this.bannerText.textContent = this.status || `Đang quản trị: ${this.user?.email || ""}. Dùng các nút ✎ + ✕ trên từng thẻ để sửa cây; mọi thay đổi đều cần xác nhận trước khi lưu.`;
     this.visualizer.render(this.visualizer.rootNode);
   }
 
@@ -174,35 +200,28 @@ class GiaPhaAdmin {
     return wrapper;
   }
 
-  async openLogin() {
-    const password = this.field("Mật khẩu quản trị", "password", "", { type: "password", required: true });
-    password.querySelector("input").autocomplete = "current-password";
-    let ok = false;
-    const { value } = await this.showDialog("Đăng nhập quản trị", [password], [
-      { label: "Hủy", value: "cancel" },
-      { label: "Đăng nhập", value: "login", submit: true, className: "admin-primary" }
-    ]);
-    if (value !== "login") return;
-    const entered = this.dialog.querySelector("input[name=password]").value;
+  async login() {
+    if (!this.store) return;
+    this.signingIn = true;
     try {
-      ok = await GiaPhaAdmin.hashPassword(entered) === ADMIN_PASSWORD.hash;
-    } catch {
-      await this.notice("Không thể kiểm tra mật khẩu", "Trình duyệt cần mở trang qua https hoặc localhost.");
-      return;
+      await this.store.signIn();
+    } catch (error) {
+      this.signingIn = false;
+      if (error?.code === "auth/popup-closed-by-user" || error?.code === "auth/cancelled-popup-request") return;
+      await this.notice("Không đăng nhập được", error?.message || String(error));
     }
-    if (!ok) {
-      await this.notice("Sai mật khẩu", "Mật khẩu không đúng. Vui lòng thử lại.");
-      return;
-    }
-    this.isAdmin = true;
-    sessionStorage.setItem(GiaPhaAdmin.SESSION_KEY, "1");
-    this.refresh();
   }
 
-  logout() {
-    this.isAdmin = false;
-    sessionStorage.removeItem(GiaPhaAdmin.SESSION_KEY);
-    this.refresh();
+  async logout() {
+    await this.store?.signOut();
+  }
+
+  showNotAdmin(user) {
+    const text = document.createElement("p");
+    text.textContent = `Tài khoản ${user.email} chưa có quyền quản trị. Người quản lý Firebase cần thêm tài liệu admins/${user.uid} trong Firestore để cấp quyền.`;
+    const uid = this.field("UID của tài khoản", "uid", user.uid);
+    uid.querySelector("input").readOnly = true;
+    return this.showDialog("Chưa có quyền quản trị", [text, uid], [{ label: "Đóng", value: "close", className: "admin-primary" }]);
   }
 
   notice(title, message) {
@@ -270,7 +289,7 @@ class GiaPhaAdmin {
       Object.keys(target.node).forEach(key => delete target.node[key]);
       Object.assign(target.node, draft);
     }
-    this.save(next, isNew ? draft.id : nodeId);
+    await this.save(next, isNew ? draft.id : nodeId, isNew ? `Thêm ${draft.name}` : `Sửa ${current.name}`);
   }
 
   validate(form) {
@@ -388,18 +407,34 @@ class GiaPhaAdmin {
     const target = GiaPhaAdmin.find(next, nodeId);
     target.parent.children = target.parent.children.filter(child => child.id !== nodeId);
     if (!target.parent.children.length) delete target.parent.children;
-    this.save(next, target.parent.id);
+    await this.save(next, target.parent.id, `Xóa ${found.node.name}`);
   }
 
-  save(next, focusId) {
-    try {
-      localStorage.setItem(GiaPhaAdmin.STORAGE_KEY, JSON.stringify(next));
-    } catch (error) {
-      this.notice("Không lưu được", `Trình duyệt từ chối lưu dữ liệu: ${error.message}`);
-      return;
-    }
-    this.visualizer.replaceData(next, focusId);
+  // Runs only after the admin confirmed. The tree on screen changes only once the database accepted the write.
+  async save(next, focusId, summary) {
+    if (!this.isAdmin || !this.store) return;
+    this.status = "Đang lưu…";
     this.refresh();
+    try {
+      this.version = await this.store.saveTree(next, this.version, summary);
+      this.visualizer.replaceData(next, focusId);
+      this.status = `Đã lưu: ${summary}.`;
+    } catch (error) {
+      this.status = "";
+      if (error instanceof this.ConflictError) {
+        await this.reload();
+        await this.notice("Chưa lưu", "Dữ liệu vừa được người khác thay đổi. Cây đã được tải lại bản mới nhất; hãy làm lại thay đổi của bạn.");
+      } else {
+        await this.notice("Không lưu được", `Thay đổi chưa được lưu: ${error?.message || error}`);
+      }
+    }
+    this.refresh();
+    setTimeout(() => {
+      if (this.status.startsWith("Đã lưu")) {
+        this.status = "";
+        this.refresh();
+      }
+    }, 5000);
   }
 
   download() {
@@ -409,19 +444,5 @@ class GiaPhaAdmin {
     link.download = "family_tree.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  }
-
-  async discard() {
-    const text = document.createElement("p");
-    text.className = "admin-warning";
-    text.textContent = "Mọi thay đổi chưa xuất bản trên máy này sẽ bị xóa và cây trở về bản đang công bố. Hãy tải family_tree.json trước nếu cần giữ lại.";
-    const { value } = await this.showDialog("Bỏ mọi thay đổi?", [text], [
-      { label: "Hủy", value: "cancel" },
-      { label: "Bỏ thay đổi", value: "discard", className: "admin-danger" }
-    ]);
-    if (value !== "discard") return;
-    localStorage.removeItem(GiaPhaAdmin.STORAGE_KEY);
-    this.visualizer.replaceData(structuredClone(this.publishedData));
-    this.refresh();
   }
 }
