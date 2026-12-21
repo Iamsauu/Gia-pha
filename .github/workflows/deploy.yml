@@ -23,6 +23,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Write Firebase config from secret
+        env:
+          FIREBASE_CONFIG: ${{ secrets.FIREBASE_CONFIG }}
+        run: |
+          if [ -z "$FIREBASE_CONFIG" ]; then
+            echo "::warning::FIREBASE_CONFIG secret is not set; the site will show the embedded data read-only."
+            echo "window.GIAPHA_FIREBASE_CONFIG = null;" > firebase-config.js
+          else
+            node -e 'const c = JSON.parse(process.env.FIREBASE_CONFIG); if (!c.apiKey || !c.projectId) throw new Error("FIREBASE_CONFIG needs apiKey and projectId"); require("fs").writeFileSync("firebase-config.js", "window.GIAPHA_FIREBASE_CONFIG = " + JSON.stringify(c) + ";\n");'
+          fi
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
