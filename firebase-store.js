@@ -44,10 +44,10 @@ export function createStore(config) {
       return signOut(auth);
     },
 
-    // Admins are documents in the "admins" collection, keyed by the user's UID.
+    // Admins are documents in the "admins" collection, keyed by lowercase email.
     async isAdmin(user) {
-      if (!user) return false;
-      const snapshot = await getDoc(doc(db, "admins", user.uid));
+      if (!user?.email || !user.emailVerified) return false;
+      const snapshot = await getDoc(doc(db, "admins", user.email.toLowerCase()));
       return snapshot.exists();
     },
 

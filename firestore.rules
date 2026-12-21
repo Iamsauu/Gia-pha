@@ -4,11 +4,13 @@ rules_version = '2';
 // Firestore > Rules, or with `firebase deploy --only firestore:rules`.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // An admin is a signed-in user whose UID has a document in /admins.
-    // Add admins in the Firebase console; nobody can do it from the site.
+    // An admin is a signed-in user with a verified email that has a document
+    // in /admins (document ID = the email in lowercase). Add admins in the
+    // Firebase console; nobody can do it from the site.
     function isAdmin() {
       return request.auth != null
-        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
     }
 
     function isValidTree() {
@@ -39,8 +41,9 @@ service cloud.firestore {
     }
 
     // A signed-in user may check only their own admin entry.
-    match /admins/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+    match /admins/{email} {
+      allow read: if request.auth != null && request.auth.token.email != null
+        && request.auth.token.email.lower() == email;
       allow write: if false;
     }
   }

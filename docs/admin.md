@@ -12,7 +12,7 @@ Admins sign in with Google and add, edit and delete members directly on the tree
 
 ## Who is an admin
 
-An admin is a Google account whose UID has a document in the Firestore `admins` collection. The list lives in the database, not in the code, and `firestore.rules` stops anyone from adding themselves from the website. A signed-in account that is not an admin sees its UID so the project owner can add it.
+An admin is a Google account whose email (in lowercase) is the ID of a document in the Firestore `admins` collection. The list lives in the database, not in the code, and `firestore.rules` stops anyone from adding themselves from the website. To add or remove an admin, add or delete that document in the Firebase console.
 
 ## One-time Firebase setup
 
@@ -23,8 +23,8 @@ The free Spark plan is enough; it needs no billing account.
 3. **Firestore Database** > Create database in production mode. Pick a nearby location, such as `asia-southeast1`; it cannot be changed later.
 4. Firestore > **Rules**: replace the contents with `firestore.rules` from this repository and publish.
 5. Project settings > General > Your apps: add a **Web** app and copy its `firebaseConfig` object into `firebase-config.js` (`window.GIAPHA_FIREBASE_CONFIG = { ... };`). These values are public identifiers, not secrets. Commit and push.
-6. Open the site, click **Quản trị** and sign in. Copy the UID it shows.
-7. Firestore > Data: start a collection `admins`, use the UID as the document ID, and add any field (for example `name`). Reload the site; the edit buttons appear.
+6. Firestore > Data: start a collection `admins`, use the admin's Google email in lowercase as the document ID, and add any field (for example `name`).
+7. Open the site, click **Quản trị** and sign in with that account; the edit buttons appear.
 
 The first save copies the embedded tree into `family/tree` in Firestore. From then on visitors see the database copy.
 

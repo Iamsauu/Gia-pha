@@ -1,6 +1,6 @@
 // Admin editing: add, edit and delete family members directly on the tree.
 // Visitors read the tree from Firestore; admins sign in with Google and may
-// write only if their UID is listed in the "admins" collection (see
+// write only if their email is listed in the "admins" collection (see
 // firestore.rules and docs/admin.md). Without a Firebase config the page shows
 // the embedded data read-only.
 class GiaPhaAdmin {
@@ -218,10 +218,8 @@ class GiaPhaAdmin {
 
   showNotAdmin(user) {
     const text = document.createElement("p");
-    text.textContent = `Tài khoản ${user.email} chưa có quyền quản trị. Người quản lý Firebase cần thêm tài liệu admins/${user.uid} trong Firestore để cấp quyền.`;
-    const uid = this.field("UID của tài khoản", "uid", user.uid);
-    uid.querySelector("input").readOnly = true;
-    return this.showDialog("Chưa có quyền quản trị", [text, uid], [{ label: "Đóng", value: "close", className: "admin-primary" }]);
+    text.textContent = `Tài khoản ${user.email} chưa có quyền quản trị. Người quản lý Firebase cần thêm tài liệu admins/${(user.email || "").toLowerCase()} trong Firestore để cấp quyền.`;
+    return this.showDialog("Chưa có quyền quản trị", [text], [{ label: "Đóng", value: "close", className: "admin-primary" }]);
   }
 
   notice(title, message) {
