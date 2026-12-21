@@ -1,27 +1,39 @@
 # Admin Editing
 
-Admins can add, edit and delete members directly on the tree.
+Admins sign in with Google and add, edit and delete members directly on the tree. The tree is stored in Firebase Firestore; the embedded `familyData` in `app.js` is shown first and remains the fallback when Firebase is not configured or cannot be reached.
 
 ## Using it
 
-1. Click **Quản trị** in the header and enter the admin password.
-2. Each card shows three buttons on its top edge: **✎** edit, **+** add a child (next generation), **✕** delete (not shown on the root). Deleting a member also deletes their descendants; the confirmation says how many.
-3. Every change opens a confirmation listing each field's old and new value. Nothing is saved until **Xác nhận lưu** is pressed.
-4. **Thoát quản trị** leaves admin mode. The login lasts for the browser tab.
+1. Click **Quản trị** in the header and sign in with Google.
+2. Each card shows three buttons on its top edge: **✎** edit, **+** add a child (next generation), **✕** delete (not on the root). Deleting a member also deletes their descendants; the confirmation says how many.
+3. Every change opens a confirmation listing each field's old and new value. Nothing is written until **Xác nhận lưu** is pressed, and the tree on screen changes only after Firestore accepts the write.
+4. If another admin saved in the meantime, the save is refused, the latest tree is loaded, and the change has to be made again.
+5. **Đăng xuất** signs out.
 
-## Publishing changes
+## Who is an admin
 
-Confirmed changes are saved only in that browser (`localStorage`); other visitors still see the published data. To publish:
+An admin is a Google account whose email (in lowercase) is the ID of a document in the Firestore `admins` collection. The list lives in the database, not in the code, and `firestore.rules` stops anyone from adding themselves from the website. To add or remove an admin, add or delete that document in the Firebase console.
 
-1. Click **Tải family_tree.json** in the banner.
-2. Run `node tools/sync-embedded-data.js ~/Downloads/family_tree.json`. It validates the file, then updates both `family_tree.json` and the embedded `familyData` in `app.js`.
-3. Commit and push to `main`; GitHub Pages redeploys.
-4. Click **Bỏ mọi thay đổi** so the browser shows the published data again.
+## One-time Firebase setup
 
-`tests/family-data.test.js` checks the data against the original PDF (entry counts and source boxes), so it fails after members are added or removed. Update those expectations when publishing intentional changes.
+The free Spark plan is enough; it needs no billing account.
 
-## Password and its limits
+1. In the [Firebase console](https://console.firebase.google.com/), create a project.
+2. **Authentication** > Get started > Sign-in method: enable **Google**. Under Settings > Authorized domains, add the site's domain (for GitHub Pages, `<user>.github.io`).
+3. **Firestore Database** > Create database in production mode. Pick a nearby location, such as `asia-southeast1`; it cannot be changed later.
+4. Firestore > **Rules**: replace the contents with `firestore.rules` from this repository and publish.
+5. Project settings > General > Your apps: add a **Web** app and copy its `firebaseConfig` object into `firebase-config.js` (`window.GIAPHA_FIREBASE_CONFIG = { ... };`). These values are public identifiers, not secrets. Commit and push.
+6. Firestore > Data: start a collection `admins`, use the admin's Google email in lowercase as the document ID, and add any field (for example `name`).
+7. Open the site, click **Quản trị** and sign in with that account; the edit buttons appear.
 
-Set the password with `node tools/set-admin-password.js "<new password>"` and commit `admin.js`. Only a salted SHA-256 hash is stored.
+The first save copies the embedded tree into `family/tree` in Firestore. From then on visitors see the database copy.
 
-The site has no server, so the password only hides the editing tools. Anyone can read `admin.js`, bypass the check, or try to guess the password from the public hash, so use a long password that is not used elsewhere. This is still safe for the published tree: edits made by anyone stay in their own browser, and only someone who can push to the repository can publish them.
+## Data and backups
+
+- `family/tree` holds `data` (the tree as JSON text), `version`, `updatedAt` and `updatedBy`. The rules require each save to raise `version` by exactly one.
+- Each save copies the previous tree into the `history` collection with a summary such as `Xóa …`. To undo a mistake, copy a history entry's `data` into `family/tree` in the console and raise `version` by one.
+- **Tải bản sao JSON** in the admin banner downloads the current tree. To refresh the embedded fallback, run `node tools/sync-embedded-data.js ~/Downloads/family_tree.json`, then commit. `tests/family-data.test.js` checks the data against the original PDF, so update its counts when members were added or removed.
+
+## Testing locally with the emulators
+
+With [firebase-tools](https://firebase.google.com/docs/cli) installed, run `firebase emulators:start --project demo-giapha`, serve the site, set a config with `projectId: "demo-giapha"`, and open `http://127.0.0.1:8000/?emulator`. The `?emulator` switch works only on localhost.

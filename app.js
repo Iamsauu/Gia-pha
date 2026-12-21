@@ -3333,7 +3333,7 @@ class FamilyTreeVisualizer {
       .remove();
 
     // Render Nodes Groups
-    document.getElementById("view-status").textContent = `${nodes.length}/${Object.keys(this.nodesMap).length} mục trên cây · ${this.branchId === "all" ? "6 nhánh gia đình" : "Nhánh đã chọn"}`;
+    document.getElementById("view-status").textContent = `${nodes.length}/${Object.keys(this.nodesMap).length} mục trên cây · ${this.branchId === "all" ? `${this.rawData.children?.length || 0} nhánh gia đình` : "Nhánh đã chọn"}`;
 
     const nodeElements = this.gAll.selectAll("g.node-group")
       .data(nodes, d => d.data.id);
@@ -4104,8 +4104,8 @@ class FamilyTreeVisualizer {
 
 // Instantiate and configure visualizer on page load
 document.addEventListener("DOMContentLoaded", () => {
-  // Admin edits saved in this browser replace the published data until discarded.
-  const initialData = GiaPhaAdmin.loadSavedData() || structuredClone(familyData);
+  // Embedded data shows at once; admin.js swaps in the Firestore copy when it loads.
+  const initialData = structuredClone(familyData);
   const visualizer = new FamilyTreeVisualizer("tree-container", initialData);
   
   visualizer.overview = new FamilyOverview(document.getElementById("overview-container"), visualizer);
@@ -4185,7 +4185,7 @@ document.addEventListener("DOMContentLoaded", () => {
   
   // Setup Sidebar close button
   document.getElementById("btn-close-sidebar").addEventListener("click", () => visualizer.closeSidebar());
-  visualizer.admin = new GiaPhaAdmin(visualizer, familyData);
+  visualizer.admin = new GiaPhaAdmin(visualizer);
 
   // Setup Search functions
   const searchInput = document.getElementById("search-input");
