@@ -3015,6 +3015,11 @@ const familyData = {
   ]
 };
 
+// Escape stored text before it goes into HTML: admin-entered data is shown to every visitor.
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+})[char]);
+
 // D3 Family Tree Visualizer Class
 class FamilyTreeVisualizer {
   constructor(containerId, data) {
@@ -3451,8 +3456,35 @@ class FamilyTreeVisualizer {
         .attr("y", 47).attr("font-size", 10);
     });
 
+    // Admin-only edit controls on the card's top edge; CSS shows them in admin mode.
+    const adminActions = nodeEnter.append("g").attr("class", "node-admin-actions");
+    [["edit", "✎", "Sửa thành viên"], ["add", "+", "Thêm con"], ["delete", "✕", "Xóa thành viên"]].forEach(([action, icon, label], index) => {
+      const button = adminActions.append("g")
+        .attr("class", `node-admin-button admin-${action}`)
+        .attr("role", "button")
+        .attr("tabindex", -1)
+        .attr("aria-label", label)
+        .attr("transform", `translate(${cardHalfW - 18 - index * 30}, ${-cardHalfH})`)
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          this.onAdminAction?.(action, d.data.id);
+        })
+        .on("keydown", (event, d) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation();
+          this.onAdminAction?.(action, d.data.id);
+        });
+      button.append("title").text(label);
+      button.append("circle").attr("r", 12);
+      button.append("text").attr("text-anchor", "middle").attr("dy", "0.35em").text(icon);
+    });
+
     // Update phase
     const mergedNode = nodeElements.merge(nodeEnter);
+    const isAdmin = document.body.classList.contains("is-admin");
+    mergedNode.selectAll(".node-admin-button").attr("tabindex", isAdmin ? 0 : -1);
+    mergedNode.select(".admin-delete").style("display", d => d.data.id === this.rawData.id ? "none" : null);
     
     mergedNode.classed("root-node", d => d.depth === 0)
       .style("--branch-color", d => this.branchColor(d))
@@ -3512,6 +3544,41 @@ class FamilyTreeVisualizer {
         setTimeout(() => loading.remove(), 400);
       }
     }
+  }
+
+  // Swap in edited data while keeping the open branches and selection.
+  replaceData(data, focusId = null) {
+    const expanded = new Set();
+    this.rootNode?.each(node => { if (node.children && node.depth > 0) expanded.add(node.data.id); });
+    this.rawData = data;
+    this.nodesMap = {};
+    this.buildMap(data);
+    if (this.activeNodeId && !this.nodesMap[this.activeNodeId]) this.closeSidebar();
+    const branchSelect = document.getElementById("branch-select");
+    const branchId = this.branchId !== "all" && !data.children?.some(branch => branch.id === this.branchId) ? "all" : this.branchId;
+    branchSelect.replaceChildren(branchSelect.options[0]);
+    for (const branch of data.children || []) {
+      const option = document.createElement("option");
+      option.value = branch.id;
+      option.textContent = FamilyOverview.primary(branch);
+      branchSelect.append(option);
+    }
+    branchSelect.value = branchId;
+    const view = { auto: this.autoFit, transform: d3.zoomTransform(this.svg.node()) };
+    this.setBranch(branchId);
+    this.gAll.selectAll("g.node-group").remove();
+    this.gAll.selectAll("path.link").remove();
+    const ancestors = focusId ? new Set(this.getLineagePath(focusId).map(node => node.id)) : new Set();
+    this.rootNode.each(node => {
+      if (node._children && (expanded.has(node.data.id) || ancestors.has(node.data.id))) {
+        node.children = node._children;
+        node._children = null;
+      }
+    });
+    this.render(this.rootNode);
+    if (!view.auto) this.svg.call(this.zoom.transform, view.transform);
+    this.autoFit = view.auto;
+    if (this.activeNodeId) this.populateSidebar(this.activeNodeId);
   }
 
   // Quick helper to check if a node is an ancestor of target node
@@ -3685,10 +3752,10 @@ class FamilyTreeVisualizer {
       
       spouseName.innerText = `Kết hôn: ${spouse.name}`;
       spouseDetails.innerHTML = `
-        <strong>Vai vế:</strong> ${spouse.title || spouseTitleDefault}<br>
-        ${spouse.alias ? `<strong>Hiệu:</strong> ${spouse.alias}<br>` : ""}
-        ${spouse.notes ? `<strong>Ghi chú:</strong> ${spouse.notes}<br>` : ""}
-        ${spouse.anniversary ? `<strong>Ngày giỗ:</strong> ${spouse.anniversary}` : ""}
+        <strong>Vai vế:</strong> ${escapeHtml(spouse.title || spouseTitleDefault)}<br>
+        ${spouse.alias ? `<strong>Hiệu:</strong> ${escapeHtml(spouse.alias)}<br>` : ""}
+        ${spouse.notes ? `<strong>Ghi chú:</strong> ${escapeHtml(spouse.notes)}<br>` : ""}
+        ${spouse.anniversary ? `<strong>Ngày giỗ:</strong> ${escapeHtml(spouse.anniversary)}` : ""}
       `;
     } else if (node.husband && !node.wife) {
       spouseSection.style.display = "none";
@@ -3737,7 +3804,7 @@ class FamilyTreeVisualizer {
       container.className = "anniversary-row-card";
       container.innerHTML = `
         <div class="ann-info-part">
-          <strong>${label}:</strong> ngày giỗ ${member.anniversary} (Âm lịch)
+          <strong>${label}:</strong> ngày giỗ ${escapeHtml(member.anniversary)} (Âm lịch)
           ${solarText ? `<br>${solarText}` : ""}
         </div>
         ${calendarLink ? `<div class="ann-action-part">${calendarLink}</div>` : ""}
@@ -3782,8 +3849,8 @@ class FamilyTreeVisualizer {
         }
         
         li.innerHTML = `
-          <span class="child-item-name">${child.name}</span>
-          <span class="child-item-info">${detailsText}</span>
+          <span class="child-item-name">${escapeHtml(child.name)}</span>
+          <span class="child-item-info">${escapeHtml(detailsText)}</span>
         `;
         li.addEventListener("click", () => {
           this.selectNode(child.id);
@@ -3871,7 +3938,7 @@ class FamilyTreeVisualizer {
           compareResult.innerHTML = `
             <div class="compare-card">
               <p class="compare-heading">Vai vế của <strong>${res.nameA}</strong> đối với <strong>${res.nameB}</strong>:</p>
-              <div class="compare-badge">${res.rel}</div>
+              <div class="compare-badge">${escapeHtml(res.rel)}</div>
               <p class="compare-desc">${res.details}</p>
             </div>
           `;
@@ -3940,8 +4007,9 @@ class FamilyTreeVisualizer {
       return node[node.bloodline]?.name || node.name;
     };
     
-    const nameA = getBloodlineName(this.nodesMap[nodeIdA]);
-    const nameB = getBloodlineName(this.nodesMap[nodeIdB]);
+    // Escaped because the description below is HTML.
+    const nameA = escapeHtml(getBloodlineName(this.nodesMap[nodeIdA]));
+    const nameB = escapeHtml(getBloodlineName(this.nodesMap[nodeIdB]));
     
     let rel = "";
     let desc = `Cùng chung tổ tiên là <strong>${lca.name}</strong>. `;
@@ -4036,12 +4104,14 @@ class FamilyTreeVisualizer {
 
 // Instantiate and configure visualizer on page load
 document.addEventListener("DOMContentLoaded", () => {
-  const visualizer = new FamilyTreeVisualizer("tree-container", familyData);
+  // Admin edits saved in this browser replace the published data until discarded.
+  const initialData = GiaPhaAdmin.loadSavedData() || structuredClone(familyData);
+  const visualizer = new FamilyTreeVisualizer("tree-container", initialData);
   
   visualizer.overview = new FamilyOverview(document.getElementById("overview-container"), visualizer);
   visualizer.setViewMode("tree");
   const branchSelect = document.getElementById("branch-select");
-  for (const branch of familyData.children) {
+  for (const branch of initialData.children) {
     const option = document.createElement("option");
     option.value = branch.id;
     option.textContent = FamilyOverview.primary(branch);
@@ -4115,6 +4185,7 @@ document.addEventListener("DOMContentLoaded", () => {
   
   // Setup Sidebar close button
   document.getElementById("btn-close-sidebar").addEventListener("click", () => visualizer.closeSidebar());
+  visualizer.admin = new GiaPhaAdmin(visualizer, familyData);
 
   // Setup Search functions
   const searchInput = document.getElementById("search-input");
@@ -4175,8 +4246,8 @@ document.addEventListener("DOMContentLoaded", () => {
         div.type = "button";
         div.className = "search-item";
         div.innerHTML = `
-          <span class="search-item-name">${node.name}</span>
-          <span class="search-item-info">Đời ${node.generation} ${node.notes ? `• ${node.notes.substring(0, 30)}` : ""}</span>
+          <span class="search-item-name">${escapeHtml(node.name)}</span>
+          <span class="search-item-info">Đời ${node.generation} ${node.notes ? `• ${escapeHtml(node.notes.substring(0, 30))}` : ""}</span>
         `;
         div.addEventListener("click", () => {
           treeVis.selectNode(node.id);

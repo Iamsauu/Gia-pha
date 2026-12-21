@@ -8,6 +8,8 @@ This repository contains a Vietnamese family-tree viewer built with plain HTML, 
 - `style.css` and `layout.css`: themes, tree cards, overview layout, and mobile styling.
 - `app.js`: embedded `familyData`, the `FamilyTreeVisualizer` class, and UI event handlers; `overview.js`: grouped family overview.
 - `family_tree.json`: standalone copy of the genealogy data.
+- `admin.js`: password-gated admin mode for adding, editing and deleting members on the tree; see `docs/admin.md`.
+- `tools/`: `sync-embedded-data.js` copies an admin export into both data files; `set-admin-password.js` changes the admin password.
 - `.github/workflows/deploy.yml`: publishes the repository root to GitHub Pages on pushes to `main` or manual dispatch.
 
 `tests/` contains data and layout checks; `docs/` explains source references and viewing modes. Fonts, icons, and D3 load from external services.
