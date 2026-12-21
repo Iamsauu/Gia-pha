@@ -1,6 +1,7 @@
 // Copy to firebase-config.js for local testing; that file is not committed.
-// On GitHub Pages the deploy workflow writes it from the FIREBASE_CONFIG
-// repository secret. Without it the site shows the embedded data read-only.
+// On GitHub Pages the deploy workflow writes it from the repository secrets
+// APIKEY, AUTHDOMAIN, PROJECTID, STORAGEBUCKET, MESSAGINGSENDERID, APPID.
+// Without them the site shows the embedded data read-only.
 window.GIAPHA_FIREBASE_CONFIG = {
   apiKey: "YOUR_API_KEY",
   authDomain: "gia-pha-nguyen-van-39a75.firebaseapp.com",

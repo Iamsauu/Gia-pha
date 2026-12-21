@@ -22,7 +22,7 @@ The free Spark plan is enough; it needs no billing account.
 2. **Authentication** > Get started > Sign-in method: enable **Google**. Under Settings > Authorized domains, add the site's domain (for GitHub Pages, `<user>.github.io`).
 3. **Firestore Database** > Create database in production mode. Pick a nearby location, such as `asia-southeast1`; it cannot be changed later.
 4. Firestore > **Rules**: replace the contents with `firestore.rules` from this repository and publish.
-5. Project settings > General > Your apps: add a **Web** app. Put its `firebaseConfig` object, as JSON, in the GitHub repository secret `FIREBASE_CONFIG` (Settings > Secrets and variables > Actions). The deploy workflow writes `firebase-config.js` from it; the file is not committed. For local testing, copy `firebase-config.example.js` to `firebase-config.js` and fill in the key.
+5. Project settings > General > Your apps: add a **Web** app. Put each value of its `firebaseConfig` in a GitHub repository secret: `APIKEY`, `AUTHDOMAIN`, `PROJECTID`, `STORAGEBUCKET`, `MESSAGINGSENDERID`, `APPID` (Settings > Secrets and variables > Actions). The deploy workflow writes `firebase-config.js` from it; the file is not committed. For local testing, copy `firebase-config.example.js` to `firebase-config.js` and fill in the key.
 6. Firestore > Data: start a collection `admins`, use the admin's Google email in lowercase as the document ID, and add any field (for example `name`).
 7. Open the site, click **Quản trị** and sign in with that account; the edit buttons appear.
 
@@ -30,7 +30,7 @@ The first save copies the embedded tree into `family/tree` in Firestore. From th
 
 ## API key
 
-The browser API key is restricted (Google Cloud console > APIs & Services > Credentials) to requests from `https://iamsauu.github.io/*`, the Firebase auth domain, and `localhost:8000` / `127.0.0.1:8000`. Add any new domain there before using it. The deployed page still contains the key, because the browser needs it; the restriction and `firestore.rules`, not secrecy, are what protect the data. To rotate it, use **Rotate key** on that page, update the `FIREBASE_CONFIG` secret, re-run the deploy workflow, then delete the previous key.
+The browser API key is restricted (Google Cloud console > APIs & Services > Credentials) to requests from `https://iamsauu.github.io/*`, the Firebase auth domain, and `localhost:8000` / `127.0.0.1:8000`. Add any new domain there before using it. The deployed page still contains the key, because the browser needs it; the restriction and `firestore.rules`, not secrecy, are what protect the data. To rotate it, use **Rotate key** on that page, update the `APIKEY` secret, re-run the deploy workflow, then delete the previous key.
 
 ## Data and backups
 
