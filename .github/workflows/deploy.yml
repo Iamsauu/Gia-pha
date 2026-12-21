@@ -23,6 +23,29 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Write Firebase config from secrets
+        env:
+          APIKEY: ${{ secrets.APIKEY }}
+          AUTHDOMAIN: ${{ secrets.AUTHDOMAIN }}
+          PROJECTID: ${{ secrets.PROJECTID }}
+          STORAGEBUCKET: ${{ secrets.STORAGEBUCKET }}
+          MESSAGINGSENDERID: ${{ secrets.MESSAGINGSENDERID }}
+          APPID: ${{ secrets.APPID }}
+        run: |
+          node -e '
+            const e = process.env;
+            const c = { apiKey: e.APIKEY, authDomain: e.AUTHDOMAIN, projectId: e.PROJECTID,
+              storageBucket: e.STORAGEBUCKET, messagingSenderId: e.MESSAGINGSENDERID, appId: e.APPID };
+            const missing = Object.keys(c).filter((k) => !c[k] || !c[k].trim());
+            let out = "window.GIAPHA_FIREBASE_CONFIG = null;\n";
+            if (missing.length) {
+              console.log("::warning::Firebase secrets missing (" + missing.join(", ") + "); the site will show the embedded data read-only.");
+            } else {
+              for (const k in c) c[k] = c[k].trim();
+              out = "window.GIAPHA_FIREBASE_CONFIG = " + JSON.stringify(c) + ";\n";
+            }
+            require("fs").writeFileSync("firebase-config.js", out);
+          '
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
