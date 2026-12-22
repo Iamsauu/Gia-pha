@@ -54,7 +54,7 @@ async function open(options) {
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.on("pageerror", error => problems.push(String(error)));
-  page.on("console", message => { if (message.type() === "error") problems.push(message.text()); });
+  page.on("console", message => { if (message.type() === "error") problems.push(`${message.text()} ${message.location().url}`); });
   await page.goto(`http://127.0.0.1:8000/?emulator`);
   await page.getByRole("heading", { name: "Đăng nhập quản trị" }).waitFor();
   return page;
@@ -202,6 +202,56 @@ try {
     await shot(page, "all-open");
     await button(page, "Thu gọn").click();
     await find(page, "nguyen van trang", "Nguyễn Văn Tráng");
+  });
+
+  await step("the tree zooms by itself, with buttons, the wheel and a pinch", async () => {
+    const chosen = page.locator(".tile.selected");
+    const header = await page.locator(".header").boundingBox();
+    const full = await chosen.boundingBox();
+    await button(page, "Phóng to").click();
+    await page.getByText("125%", { exact: true }).waitFor();
+    const larger = await chosen.boundingBox();
+    assert.ok(Math.abs(larger.width / full.width - 1.25) < .01, "tiles grow");
+    assert.deepEqual(await page.locator(".header").boundingBox(), header, "the rest of the page keeps its size");
+    await page.getByRole("button", { name: /^Cỡ 125%/ }).click();
+    await page.getByText("100%", { exact: true }).waitFor();
+
+    await button(page, "Mở tất cả").click();
+    const box = await page.locator(".tree").boundingBox();
+    const pointer = { x: box.x + box.width * .6, y: box.y + box.height * .6 };
+    const under = () => page.evaluate(({ x, y }) => {
+      const tree = document.querySelector(".tree-scale");
+      const area = tree.getBoundingClientRect();
+      const size = area.width / tree.offsetWidth;
+      return { x: (x - area.left) / size, y: (y - area.top) / size };
+    }, pointer);
+    // In the middle of the tree, away from its edges.
+    await page.locator(".tree").evaluate(tree => tree.scrollTo(tree.scrollWidth / 2, tree.scrollHeight / 2));
+    const from = await under();
+    await page.mouse.move(pointer.x, pointer.y);
+    await page.keyboard.down("Control");
+    for (let turn = 0; turn < 3; turn++) await page.mouse.wheel(0, 10);
+    await page.keyboard.up("Control");
+    await page.getByText("74%", { exact: true }).waitFor();
+    // Sideways the smaller tree nearly fits, so there its edge decides.
+    assert.ok(Math.abs((await under()).y - from.y) < 3, "the point under the pointer stays");
+    await shot(page, "zoom-out");
+
+    await page.locator(".tree").evaluate((tree, { x, y }) => {
+      const send = (type, apart) => tree.dispatchEvent(new TouchEvent(type, {
+        cancelable: true,
+        touches: [-apart, apart].map((side, identifier) => new Touch({ identifier, target: tree, clientX: x + side, clientY: y }))
+      }));
+      send("touchstart", 50);
+      send("touchmove", 75);
+      send("touchmove", 100);
+    }, pointer);
+    await page.getByText("148%", { exact: true }).waitFor();
+    assert.ok(Math.abs((await under()).y - from.y) < 5, "the point between the fingers stays");
+    for (let press = 0; press < 2; press++) await button(page, "Phóng to").click();
+    assert.ok(await button(page, "Phóng to").isDisabled(), "200% is the largest");
+    await page.getByRole("button", { name: /^Cỡ 200%/ }).click();
+    await button(page, "Thu gọn").click();
   });
 
   await step("export the whole tree and one branch, as PDF and PNG", async () => {
@@ -388,7 +438,6 @@ try {
     await button(page, "Xem lại").click();
     await button(page, "Xác nhận lưu").click();
     await toast(page, "Đã lưu Con Hai.");
-    await page.locator(".tile.gen-5").first().getByText("Con Hai").waitFor(); // The list follows a moment later.
     assert.equal((await names()).at(-1), "Con Một");
     await page.locator(".tile", { hasText: "Con Hai" }).click();
     await page.locator(".tile-tools").getByText("Sửa").click();
@@ -486,7 +535,6 @@ try {
     await page.locator(".tile").first().waitFor({ timeout: 3000 });
     assert.equal(await page.getByText("Không đọc được cơ sở dữ liệu").count(), 0);
     await page.unroute(/:8080\//);
-    problems.length = 0; // The refused requests.
   });
 
   await step("a signed-in admin stays signed in, and signing out returns to the login page", async () => {
@@ -572,7 +620,9 @@ try {
     await page.waitForFunction(() => scrollY === 2500);
   });
 
-  assert.deepEqual(problems, []);
+  // The database is cut off on purpose above, which can be logged a moment after that step.
+  const cutOff = /ERR_FAILED http:\/\/127\.0\.0\.1:8080\/|Could not reach Cloud Firestore backend/;
+  assert.deepEqual(problems.filter(problem => !cutOff.test(problem)), []);
   console.log("Everything passed.");
 } catch (error) {
   console.error(error, problems);

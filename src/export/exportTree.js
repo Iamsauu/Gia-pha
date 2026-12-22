@@ -71,6 +71,7 @@ function lightColors() {
   const style = getComputedStyle(sample);
   const color = name => style.getPropertyValue(`--${name}`).trim();
   const colors = Object.fromEntries(["page", "ink", "soft", "wire", "line", "ochre"].map(name => [name, color(name)]));
+  colors.page = "#ffffff"; // The paper itself.
   const shades = [1, 2, 3, 4, 5].map(generation => ({
     box: color(`gen-${generation}`), text: color(generation < 3 ? "on-early" : "on-late")
   }));

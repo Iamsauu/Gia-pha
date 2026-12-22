@@ -28,6 +28,7 @@ export function App() {
   const [guest, browseAsGuest] = useGuest();
   const [route, go] = useRoute();
   const { view, panel, sheet } = route;
+  const [zoom, setZoom] = useState(1); // Of the tree, on wide screens.
   const [branchId, setBranchId] = useState(ROOT_ID); // The filter in the two lists.
   const [task, setTask] = useState(null); // { type: "edit" | "child" | "spouse" | "delete", id, … }
   const [exporting, setExporting] = useState(false);
@@ -126,8 +127,8 @@ export function App() {
       )}
       <main className="main">
         {showTree && !phone && (
-          <Tree family={family} root={root} person={person} editing={canEdit} settings={settings} expanded={expanded}
-            onSelect={select} onToggle={toggle} onVertical={value => changeSetting("vertical", value)} onTask={setTask} />
+          <Tree family={family} root={root} person={person} editing={canEdit} settings={settings} expanded={expanded} zoom={zoom}
+            onZoom={setZoom} onSelect={select} onToggle={toggle} onVertical={value => changeSetting("vertical", value)} onTask={setTask} />
         )}
         {showTree && phone && !sheet && (
           <PhoneTree family={family} root={root} person={person} editing={canEdit} settings={settings} expanded={expanded}
