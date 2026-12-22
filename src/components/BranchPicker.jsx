@@ -67,7 +67,7 @@ export function BranchPicker({ family, chosen, branches, onChange }) {
       <div className="dropdown" ref={box} onBlur={event => { if (!box.current.contains(event.relatedTarget)) close(); }}>
         <input ref={input} type="text" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
           aria-activedescendant={open && heads.length ? `${listId}-${active}` : undefined}
-          aria-label="Người đứng đầu nhánh" placeholder="Chọn hoặc tìm người đứng đầu nhánh" autoComplete="off"
+          aria-label="Người đứng đầu nhánh" placeholder="Tìm người đứng đầu nhánh" autoComplete="off"
           value={query} onChange={event => search(event.target.value)} onClick={() => setOpen(true)} onKeyDown={handleKey} />
         <button type="button" tabIndex={-1} aria-label={open ? "Đóng danh sách" : "Mở danh sách"}
           onMouseDown={event => event.preventDefault()}
