@@ -15,31 +15,62 @@ const PAGE_EDGE = 40;
 const TITLE_SPACE = 104;
 const MAX_SCALE = 3;
 const MAX_SIDE = 16000;
+const BETWEEN = 40; // Between branches in one picture.
 const CANVAS_AREAS = [40e6, 16e6, 6e6]; // Phones refuse large canvases, so smaller ones follow.
 
-export async function exportTree(family, rootId, format, options) {
+// A PDF gets one page for each branch; a picture shows them under each other.
+export async function exportTree(family, rootIds, format, options) {
   const context = document.createElement("canvas").getContext("2d");
   await loadFonts(family.members.map(member => `${member.name} ${member.alias || ""}`).join(" "));
   const measure = (text, kind) => {
     context.font = FONTS[kind];
     return context.measureText(text).width;
   };
-  const tree = layoutExport(family, rootId, measure, person => nodeLines(person, options));
-  const heading = headingFor(family, rootId);
-  context.font = FONTS.title;
-  const titleWidth = context.measureText(heading.title).width;
-  const legend = [...new Set(tree.boxes.map(item => item.generation))].sort((a, b) => a - b);
-  const size = {
-    width: Math.ceil(Math.max(tree.width, titleWidth, measure(heading.note, "note"), legend.length * 74)) + 2 * PAGE_EDGE,
-    height: Math.ceil(tree.height) + TITLE_SPACE + legendSpace(legend) + 2 * PAGE_EDGE
-  };
-  const type = format === "pdf" ? "image/jpeg" : "image/png";
-  const { blob, pixels } = await paint(size, type, target => draw(target, { tree, heading, legend, size, colors: lightColors() }));
-  const file = format === "pdf" ? buildPdf(new Uint8Array(await blob.arrayBuffer()), pixels, size) : blob;
-  saveFile(file, `${fileName(family, rootId)}.${format}`);
+  const parts = rootIds.map(rootId => {
+    const tree = layoutExport(family, rootId, measure, person => nodeLines(person, options));
+    const heading = headingFor(family, rootId);
+    const legend = [...new Set(tree.boxes.map(item => item.generation))].sort((a, b) => a - b);
+    const size = {
+      width: Math.ceil(Math.max(tree.width, measure(heading.title, "title"), measure(heading.note, "note"), legend.length * 74)) + 2 * PAGE_EDGE,
+      height: Math.ceil(tree.height) + TITLE_SPACE + legendSpace(legend) + 2 * PAGE_EDGE
+    };
+    return { tree, heading, legend, size };
+  });
+  const colors = lightColors();
+  const file = format === "pdf" ? await makePdf(parts, colors) : await makePicture(parts, colors);
+  saveFile(file, `${fileName(family, rootIds)}.${format}`);
 }
 
-export function fileName(family, rootId) {
+async function makePdf(parts, colors) {
+  const pages = [];
+  for (const part of parts) { // One at a time, to spare the memory of phones.
+    const { blob, pixels } = await paint(part.size, "image/jpeg", context => draw(context, part, colors));
+    pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), pixels, size: part.size });
+  }
+  return buildPdf(pages);
+}
+
+async function makePicture(parts, colors) {
+  const width = Math.max(...parts.map(part => part.size.width));
+  const height = parts.reduce((sum, part) => sum + part.size.height, (parts.length - 1) * BETWEEN);
+  const { blob } = await paint({ width, height }, "image/png", context => {
+    context.fillStyle = colors.page;
+    context.fillRect(0, 0, width, height);
+    let top = 0;
+    for (const part of parts) {
+      context.save();
+      context.translate(0, top);
+      draw(context, { ...part, size: { width, height: part.size.height } }, colors);
+      context.restore();
+      top += part.size.height + BETWEEN;
+    }
+  });
+  return blob;
+}
+
+export function fileName(family, rootIds) {
+  if (rootIds.length > 1) return `gia-pha-${rootIds.length}-nhanh`;
+  const [rootId] = rootIds;
   return `gia-pha-${rootId === ROOT_ID ? "toan-bo" : normalize(family.get(rootId).name).replace(/[^a-z0-9]+/g, "-")}`;
 }
 
@@ -94,14 +125,15 @@ async function paint(size, type, drawOn) {
       // A canvas that is too large stays empty without an error.
       const filled = context.getImageData(canvas.width - 1, canvas.height - 1, 1, 1).data[3] === 255;
       const blob = filled && await new Promise(resolve => canvas.toBlob(resolve, type, 0.92));
-      if (blob) return { blob, pixels: { width: canvas.width, height: canvas.height } };
+      const pixels = { width: canvas.width, height: canvas.height };
+      canvas.width = canvas.height = 0; // Frees the memory at once.
+      if (blob) return { blob, pixels };
     }
-    canvas.width = canvas.height = 0; // Frees the memory before the next try.
   }
   throw new Error("The browser could not draw the tree.");
 }
 
-function draw(context, { tree, heading, legend, size, colors }) {
+function draw(context, { tree, heading, legend, size }, colors) {
   context.fillStyle = colors.page;
   context.fillRect(0, 0, size.width, size.height);
   context.textBaseline = "middle";

@@ -97,7 +97,7 @@ button:disabled { cursor: default; opacity: .65; }
 
 /* Page */
 .app { display: flex; flex-direction: column; height: 100dvh; min-height: 480px; }
-.main { position: relative; flex: 1 1 0; min-height: 0; display: flex; }
+.main { position: relative; flex: 1 1 0; min-height: 0; display: flex; --panel: clamp(280px, var(--panel-width), 100% - 360px); }
 .loading { padding: 32px 24px; color: var(--soft); }
 
 .header { position: relative; z-index: 5; flex: none; background: var(--deep); color: #fff; }
@@ -153,7 +153,7 @@ button:disabled { cursor: default; opacity: .65; }
 }
 .main::before, .header::before, .login-top::before { position: absolute; inset: 0; --motif: url("./motifs/drum.svg"); }
 .main::before { mask-position: right -150px bottom -150px; mask-size: 600px; opacity: .11; }
-.main:has(.panel)::before { right: 352px; }
+.main:has(.panel)::before { right: var(--panel); }
 .header::before { background: var(--ochre); mask-position: -84px 42%; mask-size: 300px; opacity: .3; }
 .login-top::before { background: var(--ochre); mask-position: 50% 42%; mask-size: 640px; opacity: .26; }
 .header > *, .login-top > *, .main > * { position: relative; }
@@ -266,7 +266,13 @@ button:disabled { cursor: default; opacity: .65; }
 .child::before { content: ""; position: absolute; top: 50%; right: 100%; width: 14px; height: 2px; background: var(--main); }
 
 /* Details */
-.panel { position: relative; flex: none; width: 352px; overflow: auto; padding: 24px; border-left: 1px solid var(--line); }
+.resizer { flex: none; z-index: 3; width: 16px; margin: 0 -12px 0 -4px; cursor: col-resize; touch-action: none; }
+.resizer::before { content: ""; position: absolute; inset: 0 auto 0 3px; width: 3px; }
+.resizer::after { content: ""; position: absolute; top: calc(50% - 22px); left: 1px; width: 7px; height: 44px; border: 1px solid var(--soft); border-radius: 4px; background: var(--page); }
+.resizer:is(:hover, :focus-visible, .dragging)::before { background: var(--ochre); }
+.resizer:is(:hover, :focus-visible, .dragging)::after { border-color: var(--ochre); background: var(--ochre); }
+.resizer:focus-visible { outline-offset: -3px; }
+.panel { position: relative; flex: none; width: var(--panel); overflow: auto; padding: 24px; border-left: 1px solid var(--line); }
 .panel h2 { font-size: 32px; line-height: 1.12; }
 .panel h2 + p { margin-top: 6px; }
 .panel h3 { margin: 22px 0 6px; font-size: 16px; font-weight: 600; }
@@ -363,6 +369,18 @@ dialog progress { width: 100%; accent-color: #2a6478; }
 .choices legend { padding: 0; font-weight: 600; }
 .choices .check { margin: 0; font-weight: 400; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; }
+.branches { margin: 4px 0 0 30px; }
+.branches .search { max-width: none; }
+.branches .search input { border: 1px solid var(--soft); }
+.branch-list { height: 232px; margin: 8px 0 10px; padding: 0 12px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--field); }
+.branch-list .check { padding: 6px 0; line-height: 1.35; }
+.branch-list .check + .check { border-top: 1px solid var(--line); }
+.branch-list input { flex: none; }
+.branch-list small { display: block; color: var(--soft); font-size: 13px; }
+.branch-list p { padding: 12px 0; }
+.branches .chips { max-height: 150px; margin-top: 8px; overflow: auto; }
+.branches .chips button { gap: 8px; }
+.branches .chips span { font-size: 20px; line-height: 1; }
 .check-note { padding-left: 30px; font-size: 14px; }
 .check input { width: 20px; height: 20px; margin: 0; accent-color: #2a6478; }
 .error { margin-top: 14px; color: var(--danger); font-weight: 600; }
@@ -375,6 +393,7 @@ dialog progress { width: 100%; accent-color: #2a6478; }
 @media (max-width: 759px) {
   .app { height: auto; min-height: 100dvh; }
   .main { display: block; }
+  .main:has(.panel)::before { right: 0; }
   .header-bar { gap: 10px 8px; padding: 12px 16px; }
   .header-bar { position: relative; }
   .tabs { flex: 1; gap: 2px; }

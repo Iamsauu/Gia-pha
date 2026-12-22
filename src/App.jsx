@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDatabase } from "./data/useDatabase.js";
-import { useGuest, useIsPhone, useSettings } from "./hooks.js";
+import { useGuest, useIsPhone, usePanelWidth, useSettings } from "./hooks.js";
 import { createFamily, ROOT_ID } from "./lib/family.js";
 import { useExpanded } from "./useExpanded.js";
 import { addressOf, useRoute } from "./useRoute.js";
@@ -14,6 +14,7 @@ import { Header } from "./components/Header.jsx";
 import { Icon } from "./components/Icon.jsx";
 import { LoginPage } from "./components/LoginPage.jsx";
 import { Overview } from "./components/Overview.jsx";
+import { PanelResizer } from "./components/PanelResizer.jsx";
 import { PersonPanel } from "./components/PersonPanel.jsx";
 import { PhoneTree } from "./components/PhoneTree.jsx";
 import { SettingsDialog } from "./components/SettingsDialog.jsx";
@@ -25,6 +26,7 @@ export function App() {
   const family = useMemo(() => (members ? createFamily(members) : null), [members]);
   const phone = useIsPhone();
   const [settings, changeSetting] = useSettings();
+  const [panelWidth, setPanelWidth] = usePanelWidth();
   const [guest, browseAsGuest] = useGuest();
   const [route, go] = useRoute();
   const { view, panel, sheet } = route;
@@ -125,7 +127,7 @@ export function App() {
           <button className="button" onClick={() => go({ rootId: ROOT_ID })}>Xem từ cụ tổ</button>
         </div>
       )}
-      <main className="main">
+      <main className="main" style={{ "--panel-width": `${panelWidth}px` }}>
         {showTree && !phone && (
           <Tree family={family} root={root} person={person} editing={canEdit} settings={settings} expanded={expanded} zoom={zoom}
             onZoom={setZoom} onSelect={select} onToggle={toggle} onVertical={value => changeSetting("vertical", value)} onTask={setTask} />
@@ -137,6 +139,7 @@ export function App() {
         {view === "all" && <Overview family={family} branchId={branchId} onBranch={setBranchId} onSelect={select} />}
         {view === "days" && <Anniversaries family={family} branchId={branchId} onBranch={setBranchId}
           onSelect={id => select(id, { sheet: true })} />}
+        {showPanel && !phone && <PanelResizer width={panelWidth} onChange={setPanelWidth} />}
         {showPanel && (
           <aside className="panel" aria-label="Thông tin">
             {phone && (

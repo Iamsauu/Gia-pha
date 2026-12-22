@@ -172,3 +172,12 @@ test("a closed branch hides its people, also when that person is selected", () =
   assert.deepEqual(nodes.map(node => node.person.id), [ROOT_ID, "an", "binh", "cuong"]);
   assert.equal(add, null);
 });
+
+test("branches come in the order of the tree, without those inside another", () => {
+  assert.equal(family.byGeneration.length, family.countDescendants(ROOT_ID) + 1);
+  const [first, second] = family.childrenOf(ROOT_ID);
+  const inside = family.childrenOf(first.id)[0];
+  assert.deepEqual(family.topmost([second.id, inside.id]), [second.id, inside.id]);
+  assert.deepEqual(family.topmost([inside.id, second.id, first.id]), [first.id, second.id]);
+  assert.deepEqual(family.topmost([]), []);
+});
