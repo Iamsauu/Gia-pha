@@ -1,4 +1,4 @@
-:root {
+:root, [data-theme="light"] {
   --page: #ffffff;
   --ink: #0b2630;
   --soft: #476069;
@@ -265,6 +265,9 @@ dialog progress { width: 100%; accent-color: #2a6478; }
 }
 .field textarea { min-height: 70px; padding: 10px 12px; }
 .field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+.choices { margin: 0 0 18px; padding: 0; border: 0; }
+.choices legend { padding: 0; font-weight: 600; }
+.choices .check { margin: 0; font-weight: 400; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; }
 .check input { width: 20px; height: 20px; margin: 0; accent-color: #2a6478; }
 .error { margin-top: 14px; color: var(--danger); font-weight: 600; }
@@ -278,6 +281,7 @@ dialog progress { width: 100%; accent-color: #2a6478; }
   .app { height: auto; min-height: 100dvh; }
   .main { display: block; }
   .header-bar { gap: 10px 8px; padding: 12px 16px; }
+  .tabs button, .header-button { padding: 0 10px; font-size: 14px; }
   .brand, .search { flex-basis: 100%; max-width: none; }
   .search { order: 3; }
   .notice-bar { padding: 8px 16px; }

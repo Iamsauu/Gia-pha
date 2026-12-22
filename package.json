@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/family-data.test.mjs tests/convert-tree.test.mjs tests/family.test.mjs tests/lunar.test.mjs tests/member-form.test.mjs tests/username.test.mjs",
+    "test": "node --test tests/family-data.test.mjs tests/convert-tree.test.mjs tests/family.test.mjs tests/lunar.test.mjs tests/member-form.test.mjs tests/username.test.mjs tests/export.test.mjs",
     "test:rules": "npx -y firebase-tools@16.0.1 emulators:exec --only firestore --project demo-giapha \"node --test tests/rules.test.mjs\"",
     "test:app": "npx -y firebase-tools@16.0.1 emulators:exec --only auth,firestore --project demo-giapha \"node tests/app.browser.mjs\""
   },

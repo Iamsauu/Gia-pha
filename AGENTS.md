@@ -6,6 +6,7 @@ A Vietnamese family-tree site: React 19, built with Vite, data in Firebase Fires
 
 - `src/App.jsx`: which screen, person and dialog is open. `src/components/`: one file per part of the screen. `src/styles.css`: all styles; see `DESIGN.md`.
 - `src/lib/`: plain functions without React or Firebase: `family.js` (lookups, tree layout, forms of address), `lunar.js` (Vietnamese lunar calendar), `memberForm.js` (edit form), `username.js` (sign-in names), `convertTree.js` (old nested tree to one record per person).
+- `src/export/`: the tree on one page as PDF or PNG. `layout.js` places everyone, `exportTree.js` draws, `pdf.js` writes the file.
 - `src/data/`: `store.js` is the only file that talks to Firebase; `useDatabase.js` chooses between the database, the old tree and the bundled copy.
 - `family_tree.json`: the data transcribed from the PDF, in the old nested format; also the bundled copy. See `docs/genealogy-data.md`.
 - `firestore.rules`: who may write, and what a valid person is. Publishing them is a manual step.

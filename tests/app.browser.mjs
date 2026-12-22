@@ -70,6 +70,16 @@ const button = (page, name, exact = true) => page.getByRole("button", { name, ex
 const dialog = page => page.getByRole("dialog");
 const toast = (page, text) => page.locator(".toast", { hasText: text }).waitFor();
 const fitsWidth = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+async function exportFile(page, scope, format) {
+  await button(page, "Xuất").click();
+  await page.getByRole("radio", { name: scope }).check();
+  await page.getByRole("radio", { name: format }).check();
+  if (scope.startsWith("Nhánh")) await shot(page, `export-${page.viewportSize().width}`);
+  const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Tải xuống").click()]);
+  await toast(page, "Đã tạo tệp.");
+  if (shots) await file.saveAs(`${shots}/${page.viewportSize().width}-${file.suggestedFilename()}`);
+  return { name: file.suggestedFilename(), data: readFileSync(await file.path()) };
+}
 const isInView = tile => tile.evaluate(element => {
   const { left, right, top, bottom } = element.getBoundingClientRect();
   const box = element.closest(".tree").getBoundingClientRect();
@@ -141,6 +151,20 @@ try {
     await find(page, "cai con", "Cai Cỏn");
     assert.equal(await page.getByText("Cây đang bắt đầu từ").count(), 0, "someone outside brings the whole tree back");
     await find(page, "nguyen van trang", "Nguyễn Văn Tráng");
+  });
+
+  await step("export the whole tree and one branch, as PDF and PNG", async () => {
+    const whole = await exportFile(page, "Toàn bộ cây, 232 người", "PDF, để in");
+    assert.equal(whole.name, "gia-pha-toan-bo.pdf");
+    assert.equal(whole.data.subarray(0, 5).toString(), "%PDF-");
+    const branch = await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "PNG, ảnh để gửi");
+    assert.equal(branch.name, "gia-pha-nguyen-van-trang.png");
+    assert.equal(branch.data.subarray(1, 4).toString(), "PNG");
+    assert.ok(branch.data.readUInt32BE(16) > 1000, "wide enough to read");
+    if (shots) {
+      await exportFile(page, "Toàn bộ cây, 232 người", "PNG, ảnh để gửi");
+      await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "PDF, để in");
+    }
   });
 
   await step("compare two people", async () => {
@@ -317,6 +341,7 @@ try {
     await page.getByRole("combobox").selectOption("gen5_nguyen_van_ho");
     await page.locator(".relation-term").waitFor();
     await shot(page, "phone-compare");
+    await exportFile(page, "Nhánh Nguyễn Thị Lượng, 26 người", "PDF, để in");
     await button(page, "Về cây").click();
     await page.locator(".current").waitFor();
     await button(page, "Toàn bộ").click();

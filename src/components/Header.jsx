@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { ROOT_ID } from "../lib/family.js";
 import { Waves } from "./Waves.jsx";
 
-export function Header({ family, view, theme, admin, canSignIn, onView, onSelect, onToggleTheme, onSignIn, onSignOut }) {
+export function Header({ family, view, theme, admin, canSignIn, onView, onSelect, onToggleTheme, onExport, onSignIn, onSignOut }) {
   return (
     <header className="header">
       <div className="header-bar">
@@ -16,6 +16,7 @@ export function Header({ family, view, theme, admin, canSignIn, onView, onSelect
         </nav>
         <Search family={family} onSelect={onSelect} />
         <div className="header-actions">
+          {family && <button className="header-button" onClick={onExport}>Xuất</button>}
           <button className="header-button" onClick={onToggleTheme}>{theme === "dark" ? "Sáng" : "Tối"}</button>
           {canSignIn && (admin
             ? <button className="header-button admin signed-in" onClick={onSignOut}>Đăng xuất</button>

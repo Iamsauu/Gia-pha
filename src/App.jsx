@@ -6,6 +6,7 @@ import { AdminBar } from "./components/AdminBar.jsx";
 import { ComparePanel } from "./components/ComparePanel.jsx";
 import { DeleteDialog } from "./components/DeleteDialog.jsx";
 import { EditDialog } from "./components/EditDialog.jsx";
+import { ExportDialog } from "./components/ExportDialog.jsx";
 import { Header } from "./components/Header.jsx";
 import { Icon } from "./components/Icon.jsx";
 import { LoginPage } from "./components/LoginPage.jsx";
@@ -27,6 +28,7 @@ export function App() {
   const [panel, setPanel] = useState("person"); // "person" or "compare"
   const [sheetOpen, setSheetOpen] = useState(false); // On phones the panel replaces the tree.
   const [task, setTask] = useState(null); // { type: "edit" | "child" | "spouse" | "delete", id }
+  const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState("");
 
   useEffect(() => {
@@ -61,7 +63,8 @@ export function App() {
     <Header
       family={family} view={view} theme={theme} admin={database.admin} canSignIn={Boolean(store)}
       onView={next => { setView(next); setSheetOpen(false); setPanel("person"); }}
-      onSelect={select} onToggleTheme={toggleTheme} onSignIn={() => browseAsGuest(false)} onSignOut={signOut}
+      onSelect={select} onToggleTheme={toggleTheme} onExport={() => setExporting(true)}
+      onSignIn={() => browseAsGuest(false)} onSignOut={signOut}
     />
   );
 
@@ -124,6 +127,10 @@ export function App() {
       {taskPerson && task.type !== "delete" && (
         <EditDialog family={family} mode={task.type} person={taskPerson} store={store} onClose={() => setTask(null)}
           onDone={(name, newId) => finish(`Đã lưu ${name}.`, task.type === "child" ? newId : null)} />
+      )}
+      {exporting && (
+        <ExportDialog family={family} person={person} onClose={() => setExporting(false)}
+          onDone={() => { setExporting(false); setToast("Đã tạo tệp."); }} />
       )}
       <div className="toast" role="status">{toast}</div>
     </div>

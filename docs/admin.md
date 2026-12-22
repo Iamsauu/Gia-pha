@@ -15,6 +15,10 @@ Visitors can look at everything without an account. Admins sign in with a userna
 
 **Xem cây từ người này** in the details panel makes that person the first column, for visitors and admins alike. Generation numbers stay the real ones. **Xem từ cụ tổ** brings the whole tree back, and so does opening someone outside the shown part. Nothing in the database changes.
 
+## Exporting
+
+**Xuất** in the header saves the whole tree, or the branch of the selected person, as a PDF or a PNG. Visitors can use it too. Everyone is on one page; the PDF uses the smallest paper on which names stay readable (A4 to A0; the whole tree now needs A2). The PDF holds a picture, so its text cannot be searched or copied.
+
 ## Who is an admin
 
 An admin is a Firebase account whose **User UID** is the ID of a document in the Firestore `admins` collection. Both are made in the Firebase console, never from the site, and `firestore.rules` enforces it. Signing in without that document gives no access.

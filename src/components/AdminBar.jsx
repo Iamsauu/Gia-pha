@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { saveFile } from "../lib/saveFile.js";
 import { Dialog } from "./Dialog.jsx";
 
 // For admins: what can be edited right now, the backup, and the one-time copy
@@ -60,9 +61,6 @@ function ImportDialog({ database, onClose, onDone }) {
 
 function download(members) {
   const records = members.map(({ updatedAt, ...member }) => member);
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([`${JSON.stringify(records, null, 2)}\n`], { type: "application/json" }));
-  link.download = `gia-pha-${new Date().toISOString().slice(0, 10)}.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  saveFile(new Blob([`${JSON.stringify(records, null, 2)}\n`], { type: "application/json" }),
+    `gia-pha-${new Date().toISOString().slice(0, 10)}.json`);
 }

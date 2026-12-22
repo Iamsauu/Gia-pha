@@ -1,0 +1,155 @@
+// Draws the tree on a canvas and saves it as PNG or PDF.
+import { normalize, ROOT_ID } from "../lib/family.js";
+import { formatSolar } from "../lib/lunar.js";
+import { saveFile } from "../lib/saveFile.js";
+import { BOX, layoutExport } from "./layout.js";
+import { buildPdf } from "./pdf.js";
+
+const FONTS = {
+  title: '600 34px "Spectral"', name: '600 16px "Spectral"',
+  detail: '400 13px "Be Vietnam Pro"', note: '400 15px "Be Vietnam Pro"'
+};
+const PAGE_EDGE = 40;
+const TITLE_SPACE = 104;
+const MAX_SCALE = 3;
+const MAX_SIDE = 16000;
+const CANVAS_AREAS = [40e6, 16e6, 6e6]; // Phones refuse large canvases, so smaller ones follow.
+
+export async function exportTree(family, rootId, format) {
+  const context = document.createElement("canvas").getContext("2d");
+  await loadFonts(family.members.map(member => member.name).join(" "));
+  const measure = (text, kind) => {
+    context.font = FONTS[kind];
+    return context.measureText(text).width;
+  };
+  const tree = layoutExport(family, rootId, measure);
+  const heading = headingFor(family, rootId);
+  context.font = FONTS.title;
+  const titleWidth = context.measureText(heading.title).width;
+  const legend = [...new Set(tree.boxes.map(item => item.generation))].sort((a, b) => a - b);
+  const size = {
+    width: Math.ceil(Math.max(tree.width, titleWidth, measure(heading.note, "note"), legend.length * 74)) + 2 * PAGE_EDGE,
+    height: Math.ceil(tree.height) + TITLE_SPACE + legendSpace(legend) + 2 * PAGE_EDGE
+  };
+  const type = format === "pdf" ? "image/jpeg" : "image/png";
+  const { blob, pixels } = await paint(size, type, target => draw(target, { tree, heading, legend, size, colors: lightColors() }));
+  const file = format === "pdf" ? buildPdf(new Uint8Array(await blob.arrayBuffer()), pixels, size) : blob;
+  const who = rootId === ROOT_ID ? "toan-bo" : normalize(family.get(rootId).name).replace(/[^a-z0-9]+/g, "-");
+  saveFile(file, `gia-pha-${who}.${format}`);
+}
+
+const legendSpace = legend => (legend.length > 1 ? 40 : 0);
+
+// Loads the letters that are needed, Vietnamese ones included, before drawing.
+async function loadFonts(text) {
+  await Promise.all(Object.values(FONTS).map(font => document.fonts.load(font, `${text} Gia phả họ`)));
+}
+
+function headingFor(family, rootId) {
+  const now = new Date();
+  const date = formatSolar({ day: now.getDate(), month: now.getMonth() + 1, year: now.getFullYear() });
+  const people = family.countDescendants(rootId) + 1;
+  if (rootId === ROOT_ID) {
+    return { title: "Gia phả họ Nguyễn Văn", note: `Trưởng chi · ${people} người qua ${family.generations} đời · ${date}` };
+  }
+  return {
+    title: `Nhánh ${family.get(rootId).name}`,
+    note: `Gia phả họ Nguyễn Văn · đời ${family.generationOf(rootId)} · ${people} người · ${date}`
+  };
+}
+
+// Exports are for paper, so they use the light colours in both themes.
+function lightColors() {
+  const sample = document.createElement("div");
+  sample.dataset.theme = "light";
+  document.body.append(sample);
+  const style = getComputedStyle(sample);
+  const color = name => style.getPropertyValue(`--${name}`).trim();
+  const colors = Object.fromEntries(["page", "ink", "soft", "wire", "line", "ochre"].map(name => [name, color(name)]));
+  const shades = [1, 2, 3, 4, 5].map(generation => ({
+    box: color(`gen-${generation}`), text: color(generation < 3 ? "on-early" : "on-late")
+  }));
+  sample.remove();
+  const shade = generation => shades[Math.min(generation, 5) - 1];
+  return { ...colors, box: generation => shade(generation).box, text: generation => shade(generation).text };
+}
+
+// Paints at the sharpest size the browser accepts.
+async function paint(size, type, drawOn) {
+  for (const area of CANVAS_AREAS) {
+    const scale = Math.min(MAX_SCALE, Math.sqrt(area / (size.width * size.height)), MAX_SIDE / Math.max(size.width, size.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(size.width * scale);
+    canvas.height = Math.floor(size.height * scale);
+    const context = canvas.getContext("2d");
+    if (context) {
+      context.scale(scale, scale);
+      drawOn(context);
+      // A canvas that is too large stays empty without an error.
+      const filled = context.getImageData(canvas.width - 1, canvas.height - 1, 1, 1).data[3] === 255;
+      const blob = filled && await new Promise(resolve => canvas.toBlob(resolve, type, 0.92));
+      if (blob) return { blob, pixels: { width: canvas.width, height: canvas.height } };
+    }
+    canvas.width = canvas.height = 0; // Frees the memory before the next try.
+  }
+  throw new Error("The browser could not draw the tree.");
+}
+
+function draw(context, { tree, heading, legend, size, colors }) {
+  context.fillStyle = colors.page;
+  context.fillRect(0, 0, size.width, size.height);
+  context.textBaseline = "middle";
+  const write = (text, x, y, font, color) => {
+    context.font = font;
+    context.fillStyle = color;
+    context.fillText(text, x, y);
+  };
+
+  write(heading.title, PAGE_EDGE, PAGE_EDGE + 20, FONTS.title, colors.ink);
+  write(heading.note, PAGE_EDGE, PAGE_EDGE + 54, FONTS.note, colors.soft);
+  context.fillStyle = colors.ochre;
+  context.fillRect(PAGE_EDGE, PAGE_EDGE + 76, size.width - 2 * PAGE_EDGE, 3);
+  if (legendSpace(legend)) {
+    legend.forEach((generation, index) => {
+      const x = PAGE_EDGE + index * 74;
+      roundedBox(context, x, PAGE_EDGE + 100, 64, 26, colors.box(generation), colors.line);
+      write(`Đời ${generation}`, x + 14, PAGE_EDGE + 113, FONTS.detail, colors.text(generation));
+    });
+  }
+
+  context.translate(PAGE_EDGE, PAGE_EDGE + TITLE_SPACE + legendSpace(legend));
+  context.strokeStyle = colors.wire;
+  context.lineWidth = 2;
+  context.lineCap = "square";
+  context.beginPath();
+  for (const [x1, y1, x2, y2] of tree.wires) {
+    context.moveTo(x1, y1);
+    context.lineTo(x2, y2);
+  }
+  context.stroke();
+  for (const item of tree.boxes) {
+    roundedBox(context, item.x, item.y, item.width, item.height, colors.box(item.generation), colors.line);
+    const color = colors.text(item.generation);
+    let y = item.y + BOX.padY;
+    for (const text of item.names) {
+      write(text, item.x + BOX.padX, y + BOX.nameLine / 2, FONTS.name, color);
+      y += BOX.nameLine;
+    }
+    for (const text of item.details) {
+      write(text, item.x + BOX.padX, y + BOX.detailLine / 2, FONTS.detail, color);
+      y += BOX.detailLine;
+    }
+  }
+}
+
+function roundedBox(context, x, y, width, height, fill, line) {
+  context.beginPath();
+  context.roundRect(x, y, width, height, 6);
+  context.fillStyle = fill;
+  context.fill();
+  context.save();
+  context.strokeStyle = line; // Keeps the palest shade visible on paper.
+  context.lineWidth = 1;
+  context.stroke();
+  context.restore();
+}
