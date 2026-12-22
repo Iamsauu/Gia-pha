@@ -213,6 +213,41 @@ try {
     await find(page, "nguyen van trang", "Nguyễn Văn Tráng");
   });
 
+  await step("the panel can be made wider and narrower, and is remembered", async () => {
+    const panel = page.locator(".panel");
+    const edge = page.getByRole("separator");
+    const width = () => panel.evaluate(element => element.offsetWidth);
+    const drag = async by => {
+      const { x, y } = await edge.boundingBox();
+      await page.mouse.move(x + 4, y + 300);
+      await page.mouse.down();
+      await page.mouse.move(x + 4 + by / 2, y + 300);
+      await page.mouse.move(x + 4 + by, y + 300);
+      await page.mouse.up();
+    };
+    assert.equal(await width(), 352);
+    await drag(-150);
+    assert.equal(await width(), 502);
+    await shot(page, "panel-wide");
+    await page.reload();
+    await panel.waitFor();
+    assert.equal(await width(), 502, "remembered");
+    await drag(-2000);
+    assert.equal(await width(), 1440 - 360, "the tree keeps some room");
+    await page.setViewportSize({ width: 1000, height: 900 });
+    assert.equal(await width(), 640, "also in a smaller window");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await drag(2000);
+    assert.equal(await width(), 280);
+    await edge.press("ArrowLeft");
+    assert.equal(await width(), 304);
+    await edge.press("ArrowRight");
+    assert.equal(await width(), 280);
+    await edge.dblclick();
+    assert.equal(await width(), 352, "a double click brings the usual width back");
+    assert.ok(await fitsWidth(page));
+  });
+
   await step("the tree zooms by itself, with buttons, the wheel and a pinch", async () => {
     const chosen = page.locator(".tile.selected");
     const header = await page.locator(".header").boundingBox();

@@ -19,6 +19,18 @@ export function useGuest() {
   }];
 }
 
+// Pixels. The tree keeps at least `tree`, also in styles.css.
+export const PANEL = { usual: 352, min: 280, tree: 360 };
+
+// The width of the panel beside the tree, remembered on this device.
+export function usePanelWidth() {
+  const [width, setWidth] = useState(() => Math.max(PANEL.min, Number(read("panel-width")) || PANEL.usual));
+  return [width, value => {
+    setWidth(value);
+    save("panel-width", String(value));
+  }];
+}
+
 // What the settings panel controls, with the names used in the browser's storage.
 const SETTINGS = { vertical: "vertical-tree", showYears: "show-years", showAlias: "show-alias", dark: "dark" };
 
