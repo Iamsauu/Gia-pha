@@ -1,6 +1,6 @@
 # Genealogy Data Source
 
-The current dataset was transcribed from the single-page **Gia Phả Nguyễn Văn.pdf** supplied on 2026-11-01. Both `family_tree.json` and the embedded `familyData` in `app.js` contain the same data. The source PDF remains outside the published repository.
+The current dataset was transcribed from the single-page **Gia Phả Nguyễn Văn.pdf** supplied on 2026-11-01. It is kept in `family_tree.json`, in the old nested format; `src/lib/convertTree.js` turns it into one record per person (see [members.md](members.md)). The source PDF remains outside the published repository.
 
 ## Reading the records
 
@@ -18,4 +18,4 @@ Names omitted by the chart remain unknown. Ellipses in two generation-five boxes
 
 ## Validation
 
-Run `node --test tests/family-data.test.js` to check data synchronization, unique IDs, generation and date validity, source coverage, every printed parent connection, and female lineage in relationship comparisons. Also run `node --check app.js` and `git diff --check`.
+Run `npm test`. `tests/family-data.test.mjs` checks unique IDs, generations, dates, source coverage and every printed parent connection in `family_tree.json`; the other files check the conversion and the forms of address.

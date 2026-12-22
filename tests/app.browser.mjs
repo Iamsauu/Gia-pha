@@ -1,0 +1,545 @@
+// Drives the real app against the Firebase emulators: npm run test:app
+// Set SCREENSHOTS=<folder> to keep pictures of each screen.
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { createServer } from "vite";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+const shots = process.env.SCREENSHOTS;
+if (shots) mkdirSync(shots, { recursive: true });
+
+const env = await initializeTestEnvironment({
+  projectId: "demo-giapha",
+  firestore: { rules: read("../firestore.rules"), host: "127.0.0.1", port: 8080 }
+});
+const direct = work => env.withSecurityRulesDisabled(context => work(context.firestore()));
+const readMember = async id => {
+  let data;
+  await direct(async db => { data = (await getDoc(doc(db, "members", id))).data(); });
+  return data;
+};
+
+await env.clearFirestore();
+
+// Accounts are made in the Firebase console on the real project.
+const AUTH = "http://127.0.0.1:9099";
+await fetch(`${AUTH}/emulator/v1/projects/demo-giapha/accounts`, { method: "DELETE" });
+async function createAccount(email, password) {
+  const response = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password })
+  });
+  return (await response.json()).localId;
+}
+const adminId = await createAccount("quantri@gia-pha.local", "mat-khau-1");
+await createAccount("nguoila@gia-pha.local", "mat-khau-2");
+await direct(async db => {
+  await setDoc(doc(db, "admins", adminId), { name: "Admin" });
+  await setDoc(doc(db, "family/tree"), {
+    data: JSON.stringify(JSON.parse(read("../family_tree.json"))), version: 1,
+    updatedAt: serverTimestamp(), updatedBy: "x"
+  });
+});
+
+const server = await createServer({ root: new URL("..", import.meta.url).pathname, logLevel: "error" });
+await server.listen();
+const browser = await chromium.launch();
+const problems = [];
+
+async function open(options) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  page.on("pageerror", error => problems.push(String(error)));
+  page.on("console", message => { if (message.type() === "error") problems.push(message.text()); });
+  await page.goto(`http://127.0.0.1:8000/?emulator`);
+  await page.getByRole("heading", { name: "Đăng nhập quản trị" }).waitFor();
+  return page;
+}
+async function signIn(page, username, password) {
+  await page.getByLabel("Tên đăng nhập").fill(username);
+  await page.getByLabel("Mật khẩu").fill(password);
+  await page.getByLabel("Mật khẩu").press("Enter");
+}
+const asGuest = page => button(page, "Tiếp tục với tư cách khách, chỉ xem").click();
+const shot = (page, name) => shots && page.screenshot({ path: `${shots}/${name}.png` });
+const button = (page, name, exact = true) => page.getByRole("button", { name, exact });
+const dialog = page => page.getByRole("dialog");
+const toast = (page, text) => page.locator(".toast", { hasText: text }).waitFor();
+const fitsWidth = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+// On phones these buttons are in a menu.
+async function press(page, name) {
+  if (page.viewportSize().width < 760) await button(page, "Menu").click();
+  await button(page, name).click();
+}
+async function exportFile(page, scope, format, extras = []) {
+  await press(page, "Xuất");
+  await page.getByRole("radio", { name: scope }).check();
+  await page.getByRole("radio", { name: format }).check();
+  for (const extra of extras) await page.getByLabel(extra).check();
+  if (scope.startsWith("Nhánh")) await shot(page, `export-${page.viewportSize().width}`);
+  const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Tải xuống").click()]);
+  await toast(page, "Đã tạo tệp.");
+  if (shots) await file.saveAs(`${shots}/${page.viewportSize().width}-${file.suggestedFilename()}`);
+  return { name: file.suggestedFilename(), data: readFileSync(await file.path()) };
+}
+const isInView = tile => tile.evaluate(element => {
+  const { left, right, top, bottom } = element.getBoundingClientRect();
+  const box = element.closest(".tree").getBoundingClientRect();
+  return left >= box.left && right <= box.right && top >= box.top && bottom <= box.bottom;
+});
+async function find(page, query, name) {
+  await page.getByRole("searchbox", { name: "Tìm người trong gia phả" }).fill(query);
+  await page.locator(".search-results button", { hasText: name }).first().click();
+}
+
+const step = async (name, work) => {
+  await work();
+  console.log(`✓ ${name}`);
+};
+
+try {
+  let page = await open();
+
+  await step("wrong passwords and accounts outside the admin list are refused", async () => {
+    await shot(page, "login");
+    await button(page, "Đăng nhập").click();
+    await page.getByText("Cần nhập tên đăng nhập và mật khẩu.").waitFor();
+    await signIn(page, "quantri", "sai");
+    await page.getByText("Sai tên đăng nhập hoặc mật khẩu.").waitFor();
+    await signIn(page, "khong-co", "sai");
+    await page.getByText("Sai tên đăng nhập hoặc mật khẩu.").waitFor();
+    await signIn(page, "nguoila", "mat-khau-2");
+    await page.getByText("Tài khoản này không có quyền quản trị.").waitFor();
+    await shot(page, "login-error");
+    await page.reload();
+    await page.getByLabel("Tên đăng nhập").waitFor();
+    problems.length = 0; // Browsers log the refused requests.
+  });
+
+  await step("a guest sees the old tree, read-only, and is remembered", async () => {
+    await asGuest(page);
+    await page.locator(".tile").first().waitFor();
+    await page.reload();
+    await page.getByText("Trưởng chi · 232 người qua 5 đời").waitFor();
+    assert.equal(await page.getByText("Thêm con").count(), 0);
+    assert.equal(await page.locator(".admin-bar").count(), 0);
+    await shot(page, "visitor");
+  });
+
+  await step("search ranks the given name first and works with the arrow keys", async () => {
+    const field = page.getByRole("searchbox");
+    await field.fill("tự");
+    assert.match(await page.locator(".search-results button").first().textContent(), /^Nguyễn Công Tự/);
+    await field.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Tự" }).waitFor();
+    await field.fill("nguyen");
+    await page.getByText("người nữa. Gõ thêm để lọc.").waitFor();
+    await field.fill("");
+  });
+
+  await step("search without accents, by keyboard", async () => {
+    await page.getByRole("searchbox").fill("nguyen van trang");
+    await shot(page, "search");
+    await page.getByRole("searchbox").press("Enter");
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+    assert.equal(await page.locator(".search-results").count(), 0);
+    assert.ok(await isInView(page.locator(".tile.selected")));
+    await shot(page, "person");
+  });
+
+  await step("the tree can start from the selected person, and back", async () => {
+    await page.locator(".tile", { hasText: "Nguyễn Văn Cường" }).click();
+    await button(page, "Xem cây từ người này").click();
+    await page.getByText("Cây đang bắt đầu từ Nguyễn Văn Cường, đời 3.").waitFor();
+    assert.equal(await page.locator(".tile").first().locator(".tile-name").textContent(), "Nguyễn Văn Cường");
+    assert.match(await page.locator(".tree-heads div").first().textContent(), /^Đời 3/);
+    await page.locator(".tile", { hasText: "Nguyễn Văn Tráng" }).click();
+    assert.match(await page.locator(".tree-heads div").first().textContent(), /^Đời 3/, "stays while inside");
+    await shot(page, "root");
+    await button(page, "Xem từ cụ tổ").click();
+    await page.locator(".tile.selected", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+    assert.match(await page.locator(".tree-heads div").first().textContent(), /^Đời 1/);
+    await page.locator(".tile", { hasText: "Nguyễn Văn Cường" }).click();
+    await button(page, "Xem cây từ người này").click();
+    await find(page, "cai con", "Cai Cỏn");
+    assert.equal(await page.getByText("Cây đang bắt đầu từ").count(), 0, "someone outside brings the whole tree back");
+    await find(page, "nguyen van trang", "Nguyễn Văn Tráng");
+  });
+
+  await step("export the whole tree and one branch, as PDF and PNG", async () => {
+    const whole = await exportFile(page, "Toàn bộ cây, 232 người", "PDF, để in");
+    assert.equal(whole.name, "gia-pha-toan-bo.pdf");
+    assert.equal(whole.data.subarray(0, 5).toString(), "%PDF-");
+    const branch = await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "PNG, ảnh để gửi");
+    const detailed = await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "PNG, ảnh để gửi", ["Tên tự, hiệu"]);
+    assert.ok(detailed.data.readUInt32BE(20) > branch.data.readUInt32BE(20), "extra lines make the picture taller");
+    assert.equal(await page.locator(".tile", { hasText: "Hiệu Phúc Ngôn" }).count(), 0, "the screen keeps its own settings");
+    assert.equal(branch.name, "gia-pha-nguyen-van-trang.png");
+    assert.equal(branch.data.subarray(1, 4).toString(), "PNG");
+    assert.ok(branch.data.readUInt32BE(16) > 1000, "wide enough to read");
+    if (shots) {
+      await exportFile(page, "Toàn bộ cây, 232 người", "PNG, ảnh để gửi", ["Tên tự, hiệu"]);
+      await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "PDF, để in");
+    }
+  });
+
+  await step("export a table and a GEDCOM file", async () => {
+    const table = await exportFile(page, "Toàn bộ cây, 232 người", "CSV, bảng để mở bằng Excel");
+    assert.equal(table.name, "gia-pha-toan-bo.csv");
+    assert.equal(table.data.toString().trim().split("\r\n").length, 281);
+    const branch = await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "GEDCOM, cho phần mềm gia phả khác");
+    assert.equal(branch.name, "gia-pha-nguyen-van-trang.ged");
+    assert.equal(branch.data.toString().match(/ INDI/g).length, 17);
+    if (shots) await exportFile(page, "Toàn bộ cây, 232 người", "GEDCOM, cho phần mềm gia phả khác");
+  });
+
+  await step("parents and siblings lead on, and the address follows with back and forward", async () => {
+    await page.locator(".panel .chips button", { hasText: "Nguyễn Văn Sự" }).click();
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Sự" }).waitFor();
+    await page.goBack();
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+    const address = page.url();
+    await page.locator(".tile").first().click();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto(address);
+    await page.reload();
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+    await button(page, "Chia sẻ").click();
+    await toast(page, "Đã chép liên kết.");
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), address.replace("?emulator", ""));
+  });
+
+  await step("the calendar of anniversaries filters, downloads and opens a person", async () => {
+    await button(page, "Lịch giỗ").click();
+    assert.equal(await page.locator(".anniversaries li").count(), 62);
+    await shot(page, "days");
+    const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Tải vào lịch điện thoại").click()]);
+    assert.equal(file.suggestedFilename(), "lich-gio.ics");
+    if (shots) await file.saveAs(`${shots}/lich-gio.ics`);
+    await page.locator(".filters button", { hasText: "Nguyễn Văn Ngọ" }).click();
+    assert.ok(await page.locator(".anniversaries li").count() < 62);
+    await button(page, "Lịch giỗ").click();
+    await page.locator(".filters button").first().click();
+    await page.locator(".anniversaries li button", { hasText: "Phùng Thị Đặc" }).click();
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+    // Back returns to the list at the same place, with the same filter.
+    await page.goBack();
+    await page.locator(".filters button", { hasText: "Nguyễn Văn Ngọ" }).click();
+    await page.locator(".overview").evaluate(list => { list.scrollTop = 120; });
+    await page.locator(".anniversaries li button").nth(4).click();
+    await page.goBack();
+    await page.locator(".filters button[aria-pressed=true]", { hasText: "Nguyễn Văn Ngọ" }).waitFor();
+    assert.equal(await page.locator(".overview").evaluate(list => list.scrollTop), 120);
+    await page.reload();
+    await page.locator(".anniversaries li").first().waitFor();
+    await find(page, "nguyen van trang", "Nguyễn Văn Tráng");
+  });
+
+  await step("compare two people", async () => {
+    await button(page, "So vai vế với người khác").click();
+    await page.getByRole("searchbox", { name: "Tìm người để so" }).fill("nguyen van ho");
+    await page.locator(".panel .search-results button").first().click();
+    await page.locator(".relation-term", { hasText: "chú họ" }).waitFor();
+    await page.getByText("Nguyễn Văn Hỗ là cháu họ của Nguyễn Văn Tráng").waitFor();
+    await page.locator(".shared-name", { hasText: "Nguyễn Văn Lượng" }).waitFor();
+    await shot(page, "compare");
+  });
+
+  await step("overview lists everyone once and opens a person", async () => {
+    await button(page, "Toàn bộ").click();
+    assert.equal(await page.locator(".overview :is(h2, h3, h4, .overview-names) button").count(), 231);
+    await shot(page, "overview");
+    await page.getByText("Thống kê").click();
+    await page.getByText("Đã có ngày giỗ").waitFor();
+    await shot(page, "statistics");
+    await page.locator(".filters button").nth(2).click();
+    assert.equal(await page.locator(".overview h2").count(), 1);
+    await page.locator(".overview h3 button").first().click();
+    await page.locator(".tile.selected").waitFor();
+  });
+
+  await step("settings show the other name on the tiles and are remembered", async () => {
+    await find(page, "nguyen van cuong", "Nguyễn Văn Cường");
+    const tile = page.locator(".tile.selected");
+    assert.equal(await tile.getByText("Hiệu Phúc Khang").count(), 0);
+    await button(page, "Cài đặt").click();
+    await page.getByText("Chưa có ai được ghi năm sinh hoặc năm mất.").waitFor();
+    await page.getByLabel("Tên tự, hiệu").check();
+    await page.getByLabel("Năm sinh, năm mất").check();
+    await shot(page, "settings");
+    await button(page, "Đóng").click();
+    await tile.getByText("Hiệu Phúc Khang").waitFor();
+    await shot(page, "tiles");
+    await page.reload();
+    await page.locator(".tile", { hasText: "Hiệu Phúc Ngôn" }).first().waitFor();
+  });
+
+  await step("dark theme is remembered", async () => {
+    await button(page, "Cài đặt").click();
+    await page.getByLabel("Nền tối").check();
+    await button(page, "Đóng").click();
+    await page.reload();
+    await page.locator(".tile").first().waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
+    await shot(page, "dark");
+  });
+  await page.context().close();
+
+  page = await open();
+  await step("an admin copies the old tree into the new database after confirming", async () => {
+    await signIn(page, "QuanTri", "mat-khau-1");
+    await page.getByText("Hãy chuyển sang cơ sở dữ liệu mới trước.").waitFor();
+    assert.equal(await page.getByText("Thêm con").count(), 0, "the old tree stays read-only");
+    await button(page, "Chuyển dữ liệu").click();
+    await shot(page, "import");
+    await button(page, "Xác nhận chuyển").click();
+    await page.locator(".toast", { hasText: "Đã chuyển 280 người." }).waitFor({ timeout: 60000 });
+    await button(page, "Thêm con").waitFor();
+    await direct(async db => {
+      assert.equal((await getDocs(collection(db, "members"))).size, 280);
+      assert.ok((await getDoc(doc(db, "meta/members"))).exists());
+      assert.equal((await getDoc(doc(db, "family/tree"))).data().version, 1);
+    });
+    await shot(page, "admin");
+  });
+
+  let newId;
+  await step("add a child: checked, reviewed, then saved", async () => {
+    await find(page, "nguyen van trang", "Nguyễn Văn Tráng");
+    await button(page, "Thêm con").click();
+    await button(page, "Xem lại").click();
+    await page.getByText("Cần nhập họ tên.").waitFor();
+    await page.getByLabel("Họ tên").fill("Nguyễn Văn Thử");
+    await page.getByLabel("Giỗ, ngày âm").selectOption("14");
+    await button(page, "Xem lại").click();
+    await page.getByText("Ngày giỗ cần cả ngày và tháng.").waitFor();
+    await page.getByLabel("Giỗ, tháng âm").selectOption("5");
+    await shot(page, "form");
+    await button(page, "Xem lại").click();
+    await dialog(page).getByText("14 tháng 5 âm lịch").waitFor();
+    await direct(async db => assert.equal((await getDocs(collection(db, "members"))).size, 280, "nothing is saved yet"));
+    await shot(page, "review");
+    await button(page, "Xác nhận lưu").click();
+    await toast(page, "Đã lưu Nguyễn Văn Thử.");
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Tráng" }).waitFor(); // Ready for the next child.
+    await page.locator(".tile", { hasText: "Nguyễn Văn Thử" }).click();
+    assert.ok(await isInView(page.locator(".tile.selected")) && await isInView(page.locator(".add-tile")));
+    await direct(async db => {
+      const added = (await getDocs(collection(db, "members"))).docs.find(entry => entry.data().name === "Nguyễn Văn Thử");
+      newId = added.id;
+      assert.equal(added.data().deathMonth, 5);
+    });
+  });
+
+  await step("add children one after another, then change their order", async () => {
+    await page.locator(".tile.on-path").last().click();
+    const names = () => page.locator(".tile.gen-5 .tile-name").allTextContents();
+    await button(page, "Thêm con").click();
+    await page.getByLabel("Mẹ").selectOption({ label: "Phùng Thị Đặc" });
+    await page.getByLabel("Họ tên").fill("Con Một");
+    await page.keyboard.press("Escape");
+    await page.getByText("Có thay đổi chưa lưu.").waitFor();
+    await button(page, "Xem lại").click();
+    await button(page, "Lưu và thêm con nữa").click();
+    await toast(page, "Đã lưu Con Một.");
+    assert.equal(await page.getByLabel("Họ tên").inputValue(), "");
+    assert.equal(await page.getByLabel("Mẹ").evaluate(field => field.selectedOptions[0].text), "Phùng Thị Đặc", "keeps the mother");
+    await page.getByLabel("Họ tên").fill("Con Hai");
+    await page.getByLabel("Con thứ").selectOption("1");
+    await shot(page, "form-order");
+    await button(page, "Xem lại").click();
+    await button(page, "Xác nhận lưu").click();
+    await toast(page, "Đã lưu Con Hai.");
+    await page.locator(".tile.gen-5").first().getByText("Con Hai").waitFor(); // The list follows a moment later.
+    assert.equal((await names()).at(-1), "Con Một");
+    await page.locator(".tile", { hasText: "Con Hai" }).click();
+    await page.locator(".tile-tools").getByText("Sửa").click();
+    await page.getByLabel("Con thứ").selectOption("17");
+    await button(page, "Xem lại").click();
+    await dialog(page).getByText("thứ 17").waitFor();
+    await button(page, "Xác nhận lưu").click();
+    await page.getByText("con thứ 17 của").waitFor();
+    assert.deepEqual((await names()).slice(-2), ["Con Một", "Con Hai"]);
+    for (const name of ["Con Hai", "Con Một"]) {
+      await page.locator(".tile", { hasText: name }).click();
+      await page.locator(".tile-tools").getByText("Xóa").click();
+      await button(page, "Xác nhận xóa").click();
+      await toast(page, `Đã xóa ${name}.`);
+    }
+    await page.locator(".tile", { hasText: "Nguyễn Văn Thử" }).click();
+  });
+
+  await step("add a wife, then edit the person", async () => {
+    await button(page, "Thêm vợ").click();
+    await page.getByLabel("Họ tên").fill("Trần Thị Thử");
+    await button(page, "Xem lại").click();
+    await button(page, "Xác nhận lưu").click();
+    await page.locator(".spouse", { hasText: "Trần Thị Thử" }).waitFor();
+    await page.locator(".tile-tools").getByText("Sửa").click();
+    await button(page, "Xem lại").click();
+    await page.getByText("Chưa có thay đổi nào.").waitFor();
+    await page.getByLabel("Tên tự, hiệu").fill("Hiệu Thử");
+    await page.getByLabel("Năm sinh").fill("1890");
+    await page.getByLabel("Năm mất").fill("1880");
+    await button(page, "Xem lại").click();
+    await page.getByText("Năm mất phải sau năm sinh.").waitFor();
+    await page.getByLabel("Năm mất").fill("1960");
+    await page.getByLabel("Nơi an táng").fill("Nghĩa trang Thử");
+    await button(page, "Xem lại").click();
+    await button(page, "Xác nhận lưu").click();
+    await page.locator(".panel").getByText("Hiệu Thử").waitFor();
+    assert.equal((await readMember(newId)).alias, "Hiệu Thử");
+    assert.equal((await readMember(newId)).birthYear, 1890);
+    await page.locator(".panel").getByText("An táng tại Nghĩa trang Thử.").waitFor();
+    await button(page, "Cài đặt").click();
+    await page.getByLabel("Năm sinh, năm mất").check();
+    await page.getByLabel("Tên tự, hiệu").check();
+    await button(page, "Đóng").click();
+    await page.locator(".tile.selected").getByText("1890 – 1960").waitFor();
+    assert.ok(await isInView(page.locator(".tile.selected")));
+    await shot(page, "tile-years");
+  });
+
+  await step("an edit made elsewhere meanwhile is shown before anything is overwritten", async () => {
+    await page.locator(".tile-tools").getByText("Sửa").click();
+    await page.getByLabel("Ghi chú").fill("Ghi chú của tôi");
+    await direct(db => updateDoc(doc(db, "members", newId), { notes: "Của người khác", updatedAt: serverTimestamp() }));
+    await button(page, "Xem lại").click();
+    await button(page, "Xác nhận lưu").click();
+    await page.getByText("Người khác vừa sửa người này.").waitFor();
+    assert.equal((await readMember(newId)).notes, "Của người khác", "not overwritten");
+    await dialog(page).locator("del", { hasText: "Của người khác" }).waitFor();
+    await dialog(page).locator("ins", { hasText: "Ghi chú của tôi" }).waitFor();
+    await button(page, "Xác nhận lưu").click();
+    await page.locator(".panel").getByText("Ghi chú của tôi").waitFor();
+  });
+
+  await step("deleting is blocked by relatives, then works after confirming", async () => {
+    await page.locator(".tile-tools").getByText("Xóa").click();
+    await dialog(page).getByText("Người này còn 1 vợ trong gia phả.").waitFor();
+    await shot(page, "blocked");
+    await button(page, "Đã hiểu").click();
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "Xóa", "focus returns");
+    assert.ok(await isInView(page.locator(".tile.selected")));
+    await button(page, "Xóa Trần Thị Thử").click();
+    await button(page, "Xác nhận xóa").click();
+    await toast(page, "Đã xóa Trần Thị Thử.");
+    await page.locator(".tile-tools").getByText("Xóa").click();
+    await button(page, "Hủy").click();
+    assert.ok(await readMember(newId));
+    await page.locator(".tile-tools").getByText("Xóa").click();
+    await shot(page, "delete");
+    await button(page, "Xác nhận xóa").click();
+    await page.locator(".tile.selected", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+    assert.equal(await readMember(newId), undefined);
+  });
+
+  await step("the ancestor cannot be deleted, and the backup downloads", async () => {
+    await page.locator(".tile").first().click();
+    await page.locator(".tile-tools").getByText("Xóa").click();
+    await page.getByText("Không thể xóa cụ tổ.").waitFor();
+    await button(page, "Đã hiểu").click();
+    const [download] = await Promise.all([page.waitForEvent("download"), button(page, "Tải bản sao JSON").click()]);
+    assert.equal(JSON.parse(readFileSync(await download.path(), "utf8")).length, 280);
+  });
+  await step("a later visit shows the saved copy when the database cannot be reached", async () => {
+    await page.route(/:8080\//, route => route.abort());
+    await page.reload();
+    await page.locator(".tile").first().waitFor({ timeout: 3000 });
+    assert.equal(await page.getByText("Không đọc được cơ sở dữ liệu").count(), 0);
+    await page.unroute(/:8080\//);
+    problems.length = 0; // The refused requests.
+  });
+
+  await step("a signed-in admin stays signed in, and signing out returns to the login page", async () => {
+    await page.reload();
+    await page.getByText("Đang quản trị: quantri").waitFor();
+    await button(page, "Đăng xuất").click();
+    await page.getByLabel("Tên đăng nhập").waitFor();
+    await asGuest(page);
+    await page.locator(".tile").first().waitFor();
+    assert.equal(await page.getByText("Thêm con").count(), 0);
+  });
+  await page.context().close();
+
+  page = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await step("phone: walk down the tree, open details, edit, compare", async () => {
+    assert.ok(await fitsWidth(page));
+    await shot(page, "phone-login");
+    await asGuest(page);
+    await page.locator(".current").waitFor();
+    assert.ok(await fitsWidth(page));
+    await shot(page, "phone");
+    await page.locator(".child").first().click();
+    await page.locator(".current h2", { hasText: "Nguyễn Văn Lượng" }).waitFor();
+    await page.locator(".child").first().click();
+    assert.equal(await page.locator(".ancestor").count(), 2);
+    assert.equal(await page.getByText("Thêm con").count(), 0);
+    await press(page, "Đăng nhập");
+    await signIn(page, "quantri", "mat-khau-1");
+    await button(page, "Thêm con").waitFor();
+    await press(page, "Cài đặt");
+    await page.getByLabel("Tên tự, hiệu").check();
+    await button(page, "Đóng").click();
+    await page.locator(".child", { hasText: "Trùm Cách" }).waitFor();
+    assert.ok(await fitsWidth(page));
+    await shot(page, "phone-admin");
+    await button(page, "Sửa").click();
+    assert.ok(await fitsWidth(page));
+    await shot(page, "phone-form");
+    await button(page, "Hủy").click();
+    await button(page, "Xem chi tiết").click();
+    await page.goBack();
+    await page.locator(".current").waitFor(); // Back closes the details first.
+    await button(page, "Xem chi tiết").click();
+    await shot(page, "phone-details");
+    await button(page, "Xem cây từ người này").click();
+    await page.getByText("Cây đang bắt đầu từ Nguyễn Thị Lượng, đời 3.").waitFor();
+    assert.equal(await page.locator(".ancestor").count(), 0);
+    assert.ok(await fitsWidth(page));
+    await shot(page, "phone-root");
+    await button(page, "Xem từ cụ tổ").click();
+    assert.equal(await page.locator(".ancestor").count(), 2);
+    await button(page, "Xem chi tiết").click();
+    await button(page, "So vai vế với người khác").click();
+    await page.getByRole("searchbox", { name: "Tìm người để so" }).fill("nguyen van ho");
+    await page.locator(".panel .search-results button").first().click();
+    await page.locator(".relation-term").waitFor();
+    await shot(page, "phone-compare");
+    await exportFile(page, "Nhánh Nguyễn Thị Lượng, 26 người", "PDF, để in");
+    await button(page, "Về cây").click();
+    await page.locator(".current").waitFor();
+    await button(page, "Lịch giỗ").click();
+    assert.ok(await fitsWidth(page));
+    await shot(page, "phone-days");
+    await button(page, "Menu").click();
+    await shot(page, "phone-menu");
+    await button(page, "Menu").click();
+    await button(page, "Toàn bộ").click();
+    assert.ok(await fitsWidth(page));
+    await shot(page, "phone-overview");
+    await page.evaluate(() => window.scrollTo(0, 2500));
+    await page.locator(".overview-names button").nth(60).evaluate(name => name.click());
+    await page.locator(".current").waitFor();
+    assert.equal(await page.evaluate(() => scrollY), 0, "a new screen starts at the top");
+    await page.goBack();
+    await page.locator(".overview").waitFor();
+    await page.waitForFunction(() => scrollY === 2500);
+  });
+
+  assert.deepEqual(problems, []);
+  console.log("Everything passed.");
+} catch (error) {
+  console.error(error, problems);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+  await server.close();
+  await env.cleanup();
+}
