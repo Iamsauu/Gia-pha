@@ -2,6 +2,7 @@
 import { normalize, ROOT_ID } from "../lib/family.js";
 import { nodeLines } from "../lib/nodeLines.js";
 import { formatSolar } from "../lib/lunar.js";
+import { plaquePath } from "../lib/plaque.js";
 import { saveFile } from "../lib/saveFile.js";
 import { BOX, layoutExport } from "./layout.js";
 import { buildPdf } from "./pdf.js";
@@ -131,16 +132,17 @@ function draw(context, { tree, heading, legend, size, colors }) {
     context.lineTo(x2, y2);
   }
   context.stroke();
+  context.textAlign = "center";
   for (const item of tree.boxes) {
-    roundedBox(context, item.x, item.y, item.width, item.height, colors.box(item.generation), colors.line);
     const color = colors.text(item.generation);
+    plaque(context, item, colors.box(item.generation), colors.wire, color);
     let y = item.y + BOX.padY;
     for (const text of item.names) {
-      write(text, item.x + BOX.padX, y + BOX.nameLine / 2, FONTS.name, color);
+      write(text, item.x + item.width / 2, y + BOX.nameLine / 2, FONTS.name, color);
       y += BOX.nameLine;
     }
     for (const text of item.details) {
-      write(text, item.x + BOX.padX, y + BOX.detailLine / 2, FONTS.detail, color);
+      write(text, item.x + item.width / 2, y + BOX.detailLine / 2, FONTS.detail, color);
       y += BOX.detailLine;
     }
   }
@@ -155,5 +157,21 @@ function roundedBox(context, x, y, width, height, fill, line) {
   context.strokeStyle = line; // Keeps the palest shade visible on paper.
   context.lineWidth = 1;
   context.stroke();
+  context.restore();
+}
+
+// The same shape as on the screen.
+function plaque(context, { x, y, width, height }, fill, edge, frame) {
+  context.save();
+  context.translate(x, y);
+  const outline = new Path2D(plaquePath(width, height, 6));
+  context.fillStyle = fill;
+  context.fill(outline);
+  context.lineWidth = 1;
+  context.strokeStyle = edge; // Keeps the palest shade visible on paper.
+  context.stroke(outline);
+  context.globalAlpha = 0.35;
+  context.strokeStyle = frame;
+  context.stroke(new Path2D(plaquePath(width, height, 6, 3)));
   context.restore();
 }

@@ -1,7 +1,7 @@
 // Places a person and all their descendants on one page, everyone visible.
 import { spouseWord } from "../lib/family.js";
 
-export const BOX = { width: 190, padX: 10, padY: 6, nameLine: 21, detailLine: 17 };
+export const BOX = { width: 196, padX: 13, padY: 7, nameLine: 21, detailLine: 17 };
 const GAP_X = 28;
 const GAP_Y = 6;
 const FAMILY_GAP = 10; // Extra space around someone who has children.

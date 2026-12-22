@@ -2,11 +2,12 @@
 // is a column; downwards, each generation is a row.
 import { ROOT_ID } from "./family.js";
 
-export const TILE = { width: 176, height: 52, line: 18, tools: 45 };
-const GAP = 8; // Between brothers and sisters.
-const FAMILY_GAP = 24; // Between the children of different parents.
-const STEP = 32; // Between generations.
-const INDENT = 20; // Of children listed under their parent.
+export const TILE = { width: 264, height: 78, line: 27, tools: 45 };
+const GAP = 12; // Between brothers and sisters.
+const FAMILY_GAP = 32; // Between the children of different parents.
+const STEP = 56; // Between generations.
+const BAR = 18; // From the line that joins the children to their tiles.
+export const INDENT = 40; // Of children listed under their parent.
 
 // `isOpen(id)` says whose children are shown. The selected person must be
 // rootId or one of their descendants, with everyone in between open.
@@ -159,7 +160,7 @@ function connect(node, vertical) {
 
   if (vertical) {
     const from = node.x + width / 2;
-    const bar = kids[0].y - STEP / 2;
+    const bar = kids[0].y - BAR;
     const middle = kid => kid.x + width / 2;
     const ends = [from, ...kids.map(middle)];
     return [
@@ -171,7 +172,7 @@ function connect(node, vertical) {
   }
 
   const from = node.y + node.tile / 2;
-  const bar = kids[0].x - STEP / 2;
+  const bar = kids[0].x - BAR;
   const middle = kid => kid.y + kid.tile / 2;
   const ends = [from, ...kids.map(middle)];
   return [

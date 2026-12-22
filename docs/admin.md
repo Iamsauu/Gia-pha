@@ -15,7 +15,7 @@ Visitors can look at everything without an account. Admins sign in with a userna
 
 ## Browsing the tree
 
-Selecting someone shows their children; branches opened before stay open. The number on a tile is the count of descendants, and pressing it opens or closes that branch without selecting the person. **Mở tất cả** opens everyone, **Thu gọn** leaves only the way to the selected person.
+Selecting someone shows their children; branches opened before stay open. The number at the edge of a tile is the count of hidden descendants. Pressing it opens that branch without selecting the person, and the minus sign closes it. **Mở tất cả** opens everyone, **Thu gọn** leaves only the way to the selected person.
 
 **Ngang** puts each generation in a column, **Dọc** in a row, with the ancestor on top. The choice stays on that device. Phones always show the tree downwards, and branches open in place.
 
