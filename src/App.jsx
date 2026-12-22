@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useDatabase } from "./data/useDatabase.js";
 import { useGuest, useIsPhone, useSettings } from "./hooks.js";
 import { createFamily, ROOT_ID } from "./lib/family.js";
+import { useExpanded } from "./useExpanded.js";
 import { addressOf, useRoute } from "./useRoute.js";
 import { Anniversaries } from "./components/Anniversaries.jsx";
 import { AdminBar } from "./components/AdminBar.jsx";
@@ -39,8 +40,14 @@ export function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  // The selected person may have been deleted here or by another admin.
+  const found = family?.get(route.personId);
+  const person = family && (family.get(found?.spouseOf) || found || family.get(ROOT_ID));
+  const expanded = useExpanded(family, person?.id);
+
   // Someone outside the shown part brings the whole tree back.
   function select(id, changes) {
+    if (!phone) expanded.openTo(id);
     const rootId = family.isWithin(id, route.rootId) ? route.rootId : ROOT_ID;
     go({ view: "tree", personId: id, rootId, panel: "person", sheet: false, ...changes });
   }
@@ -84,13 +91,16 @@ export function App() {
     return <div className="app">{header}<main className="loading" role="status">Đang tải gia phả…</main></div>;
   }
 
-  // The selected person may have been deleted here or by another admin.
-  const found = family.get(route.personId);
-  const person = family.get(found?.spouseOf) || found || family.get(ROOT_ID);
   const root = family.isWithin(person.id, route.rootId) ? family.get(route.rootId) : family.get(ROOT_ID);
   const showTree = view === "tree";
   const showPanel = showTree && (!phone || sheet);
   const taskPerson = task && family.get(task.id);
+
+  // Closing a branch that holds the selected person selects its first person.
+  function toggle(id, open) {
+    expanded.set(id, open);
+    if (!open && family.isWithin(person.id, id)) go({ personId: id, panel: "person" });
+  }
 
   function finishDelete() {
     setTask(null);
@@ -116,11 +126,12 @@ export function App() {
       )}
       <main className="main">
         {showTree && !phone && (
-          <Tree family={family} root={root} person={person} editing={canEdit} settings={settings} onSelect={select} onTask={setTask} />
+          <Tree family={family} root={root} person={person} editing={canEdit} settings={settings} expanded={expanded}
+            onSelect={select} onToggle={toggle} onVertical={value => changeSetting("vertical", value)} onTask={setTask} />
         )}
         {showTree && phone && !sheet && (
-          <PhoneTree family={family} root={root} person={person} editing={canEdit} settings={settings} onSelect={select} onTask={setTask}
-            onDetails={() => go({ sheet: true })} />
+          <PhoneTree family={family} root={root} person={person} editing={canEdit} settings={settings} expanded={expanded}
+            onSelect={select} onTask={setTask} onDetails={() => go({ sheet: true })} />
         )}
         {view === "all" && <Overview family={family} branchId={branchId} onBranch={setBranchId} onSelect={select} />}
         {view === "days" && <Anniversaries family={family} branchId={branchId} onBranch={setBranchId}

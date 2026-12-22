@@ -172,6 +172,38 @@ try {
     await find(page, "nguyen van trang", "Nguyễn Văn Tráng");
   });
 
+  await step("several branches stay open, and one can be closed", async () => {
+    await button(page, "Thu gọn").click();
+    const tile = name => page.locator(".tile-main").filter({ has: page.locator(".tile-name", { hasText: new RegExp(`^${name}$`) }) });
+    const toggle = (action, name) => page.getByRole("button", { name: `${action} nhánh ${name},` });
+    const before = await page.locator(".tile").count();
+    await toggle("Mở", "Nguyễn Văn Ngọ").click();
+    await toggle("Mở", "Lý Vân").click();
+    assert.ok(await page.locator(".tile").count() > before);
+    await page.locator(".tile.selected", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+    await tile("Nguyễn Văn Hào").click();
+    await tile("Tu").waitFor(); // A child of Tráng, still open.
+    await shot(page, "several");
+    await button(page, "Dọc").click();
+    await page.locator(".tree.vertical").waitFor();
+    assert.ok(await isInView(page.locator(".tile.selected")));
+    await shot(page, "vertical");
+    await page.reload();
+    await page.locator(".tree.vertical").waitFor(); // The direction is remembered.
+    await toggle("Thu gọn", "Nguyễn Văn Lượng").click();
+    await page.locator(".tile.selected", { hasText: "Nguyễn Văn Lượng" }).waitFor();
+    assert.equal(await tile("Nguyễn Văn Hào").count(), 0);
+    await button(page, "Mở tất cả").click();
+    assert.equal(await page.locator(".tile").count(), 232);
+    assert.ok(await isInView(page.locator(".tile.selected")));
+    await shot(page, "vertical-all");
+    await button(page, "Ngang").click();
+    assert.ok(await isInView(page.locator(".tile.selected")));
+    await shot(page, "all-open");
+    await button(page, "Thu gọn").click();
+    await find(page, "nguyen van trang", "Nguyễn Văn Tráng");
+  });
+
   await step("export the whole tree and one branch, as PDF and PNG", async () => {
     const whole = await exportFile(page, "Toàn bộ cây, 232 người", "PDF, để in");
     assert.equal(whole.name, "gia-pha-toan-bo.pdf");
@@ -476,9 +508,16 @@ try {
     await page.locator(".current").waitFor();
     assert.ok(await fitsWidth(page));
     await shot(page, "phone");
-    await page.locator(".child").first().click();
+    await page.getByRole("button", { name: "Mở nhánh Nguyễn Văn Lượng," }).click();
+    await page.getByRole("button", { name: "Mở nhánh Nguyễn Văn Cường," }).click();
+    await page.getByRole("button", { name: "Mở nhánh Nguyễn Văn Tráng," }).click();
+    await page.getByRole("button", { name: "Mở nhánh Nguyễn Văn Ngọ," }).click();
+    assert.equal(await page.locator(".current h2").textContent(), "Nguyễn Công Tự", "opening does not select");
+    assert.ok(await fitsWidth(page));
+    await shot(page, "phone-open");
+    await page.locator(".child-main").first().click();
     await page.locator(".current h2", { hasText: "Nguyễn Văn Lượng" }).waitFor();
-    await page.locator(".child").first().click();
+    await page.locator(".child-main").first().click();
     assert.equal(await page.locator(".ancestor").count(), 2);
     assert.equal(await page.getByText("Thêm con").count(), 0);
     await press(page, "Đăng nhập");
