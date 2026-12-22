@@ -30,6 +30,22 @@ export function createStore(config, useEmulator) {
   const members = collection(db, "members");
   const loadedMark = doc(db, "meta", "members"); // Written once every person has been copied.
 
+  // A save is finished once this page has received it, so that the next change
+  // starts from the new state. After a few seconds without news it goes on.
+  let received = new Map(); // Everyone as last received, by ID.
+  const waiting = new Set();
+  const arrival = isThere => new Promise(resolve => {
+    const check = () => {
+      if (!isThere(received)) return;
+      clearTimeout(timer);
+      waiting.delete(check);
+      resolve();
+    };
+    const timer = setTimeout(() => { waiting.delete(check); resolve(); }, 5000);
+    waiting.add(check);
+    check();
+  });
+
   const reorder = (transaction, moves) => moves.forEach(({ id, order }) =>
     transaction.update(doc(members, id), { order, updatedAt: serverTimestamp() }));
 
@@ -72,7 +88,10 @@ export function createStore(config, useEmulator) {
       return onSnapshot(members, { includeMetadataChanges: true }, snapshot => {
         if (!snapshot.metadata.fromCache) save(COMPLETE_COPY, "yes");
         else if (!hasCompleteCopy()) return;
-        if (!snapshot.empty) onChange(snapshot.docs.map(fromSnapshot));
+        const everyone = snapshot.docs.map(fromSnapshot);
+        if (everyone.length) onChange(everyone);
+        received = new Map(everyone.map(member => [member.id, member]));
+        waiting.forEach(check => check());
       }, onError);
     },
 
@@ -92,6 +111,7 @@ export function createStore(config, useEmulator) {
         transaction.set(ref, { ...record, updatedAt: serverTimestamp() });
         reorder(transaction, moves);
       });
+      await arrival(people => people.has(ref.id));
       return ref.id;
     },
 
@@ -105,6 +125,7 @@ export function createStore(config, useEmulator) {
         transaction.set(ref, { ...record, updatedAt: serverTimestamp() });
         reorder(transaction, moves);
       });
+      await arrival(people => !people.get(loaded.id)?.updatedAt.isEqual(loaded.updatedAt));
     },
 
     // Asks the server again for relatives, in case one was added elsewhere.

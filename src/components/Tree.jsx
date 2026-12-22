@@ -1,15 +1,15 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { nodeLines } from "../lib/nodeLines.js";
 import { plaquePath } from "../lib/plaque.js";
 import { INDENT, layoutTree, TILE } from "../lib/treeLayout.js";
 import { generationClass } from "./generation.js";
 import { Icon } from "./Icon.jsx";
+import { useTreeView, ZOOM_STEPS } from "./useTreeView.js";
 
 const { width } = TILE;
-const BEAD = 28; // How far the button for the children sticks out.
 const place = ({ x, y, width, height }) => ({ left: x, top: y, width, height });
 
-export function Tree({ family, root, person, editing, settings, expanded, onSelect, onToggle, onVertical, onTask }) {
+export function Tree({ family, root, person, editing, settings, expanded, zoom, onZoom, onSelect, onToggle, onVertical, onTask }) {
   const { vertical } = settings;
   const { isOpen } = expanded;
   const shown = family.members.filter(({ id }) => isOpen(id)).map(({ id }) => id).join();
@@ -20,7 +20,9 @@ export function Tree({ family, root, person, editing, settings, expanded, onSele
       heightOf: someone => TILE.height + nodeLines(someone, settings).length * TILE.line
     });
   }, [family, person.id, root.id, shown, vertical, editing, settings]);
-  const [scroller, canvas, pressed] = useKeptPlace(tree, { selectedId: person.id, rootId: root.id, settings });
+  const { scroller, canvas, pressed, zoomTo } = useTreeView(tree, { selectedId: person.id, rootId: root.id, settings, zoom, onZoom });
+  const smaller = ZOOM_STEPS.findLast(step => step < zoom - .01);
+  const larger = ZOOM_STEPS.find(step => step > zoom + .01);
 
   function toggle(id, open) {
     pressed.current = id;
@@ -34,92 +36,44 @@ export function Tree({ family, root, person, editing, settings, expanded, onSele
           <button aria-pressed={!vertical} onClick={() => onVertical(false)}>Ngang</button>
           <button aria-pressed={vertical} onClick={() => onVertical(true)}>Dọc</button>
         </div>
+        <div className="switch" role="group" aria-label="Cỡ của cây">
+          <button className="zoom" aria-label="Thu nhỏ" title="Thu nhỏ" disabled={!smaller} onClick={() => zoomTo(smaller)}><Icon name="less" /></button>
+          <button aria-label={`Cỡ ${Math.round(zoom * 100)}%, về 100%`} title="Về 100%" onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</button>
+          <button className="zoom" aria-label="Phóng to" title="Phóng to" disabled={!larger} onClick={() => zoomTo(larger)}><Icon name="add" /></button>
+        </div>
         <button className="link" onClick={expanded.openAll}>Mở tất cả</button>
         <button className="link" onClick={expanded.closeOthers}>Thu gọn</button>
       </div>
       <section className={vertical ? "tree vertical" : "tree"} aria-label="Cây gia phả" ref={scroller}>
         <div className="tree-body">
-          <div className="tree-heads" style={vertical ? { height: tree.height } : { width: tree.width }}>
+          <div className="tree-heads" style={vertical ? { height: tree.height * zoom } : { width: tree.width * zoom }}>
             {tree.heads.map(head => (
-              <div key={head.generation} style={vertical ? { top: head.y } : { left: head.x, width }}>
+              <div key={head.generation} style={vertical ? { top: head.y * zoom } : { left: head.x * zoom, width: width * zoom }}>
                 <b>Đời {head.generation}</b><span> · </span>{head.count} người
               </div>
             ))}
           </div>
-          <div className="tree-canvas" style={{ width: tree.width, height: tree.height }} ref={canvas}>
-            {tree.lines.map((line, index) => (
-              <div key={index} className={line.onPath ? "wire on-path" : "wire"} style={place(line)} aria-hidden="true" />
-            ))}
-            {tree.nodes.map(node => (
-              <Tile key={node.person.id} node={node} family={family} editing={editing} vertical={vertical}
-                lines={nodeLines(node.person, settings)} open={isOpen(node.person.id)}
-                onSelect={onSelect} onToggle={toggle} onTask={onTask} />
-            ))}
-            {tree.add && (
-              <button className="add-tile" style={place({ ...tree.add, width })} onClick={() => onTask({ type: "child", id: person.id })}>
-                <Icon name="add" />Thêm con
-              </button>
-            )}
+          <div className="tree-canvas" style={{ width: tree.width * zoom, height: tree.height * zoom }} ref={canvas}>
+            <div className="tree-scale" style={{ width: tree.width, height: tree.height, transform: zoom === 1 ? undefined : `scale(${zoom})` }}>
+              {tree.lines.map((line, index) => (
+                <div key={index} className={line.onPath ? "wire on-path" : "wire"} style={place(line)} aria-hidden="true" />
+              ))}
+              {tree.nodes.map(node => (
+                <Tile key={node.person.id} node={node} family={family} editing={editing} vertical={vertical}
+                  lines={nodeLines(node.person, settings)} open={isOpen(node.person.id)}
+                  onSelect={onSelect} onToggle={toggle} onTask={onTask} />
+              ))}
+              {tree.add && (
+                <button className="add-tile" style={place({ ...tree.add, width })} onClick={() => onTask({ type: "child", id: person.id })}>
+                  <Icon name="add" />Thêm con
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </section>
     </div>
   );
-}
-
-// Opening a branch moves the others. This keeps the pressed or selected tile
-// where it was on screen, then brings the children just opened into view.
-function useKeptPlace(tree, { selectedId, rootId, settings }) {
-  const { vertical } = settings;
-  const scroller = useRef(null);
-  const canvas = useRef(null);
-  const pressed = useRef(null);
-  const last = useRef({});
-
-  useLayoutEffect(() => {
-    const before = last.current;
-    const places = new Map(tree.nodes.map(node => [node.person.id, node]));
-    const id = places.has(pressed.current) ? pressed.current : selectedId;
-    const changed = pressed.current || before.selectedId !== selectedId || before.rootId !== rootId || before.settings !== settings;
-    pressed.current = null;
-    last.current = { selectedId, rootId, settings, places };
-
-    const box = scroller.current;
-    const node = places.get(id);
-    const old = before.settings?.vertical === vertical && before.places.get(id);
-    if (old) {
-      box.scrollLeft += node.x - old.x;
-      box.scrollTop += node.y - old.y;
-    }
-    if (!changed) return;
-    const { offsetLeft, offsetTop } = canvas.current;
-    const heads = vertical ? { left: offsetLeft, top: 16 } : { left: 24, top: offsetTop };
-    const show = nodes => {
-      const from = key => Math.min(...nodes.map(each => each[key]));
-      const right = Math.max(...nodes.map(each => each.x + width)) + (vertical ? 0 : BEAD);
-      const bottom = Math.max(...nodes.map(each => each.y + each.height)) + (vertical ? BEAD : 0);
-      box.scrollLeft += nudge(offsetLeft + from("x"), offsetLeft + right, offsetLeft + node.x + width / 2,
-        box.scrollLeft + heads.left, box.scrollLeft + box.clientWidth - 24);
-      box.scrollTop += nudge(offsetTop + from("y"), offsetTop + bottom, offsetTop + node.y + node.height / 2,
-        box.scrollTop + heads.top, box.scrollTop + box.clientHeight - 24);
-    };
-    if (node.kids.length) show(node.kids);
-    show([node]);
-  }, [tree, selectedId, rootId, settings, vertical]);
-
-  return [scroller, canvas, pressed];
-}
-
-// How far to scroll so that from…to is visible. Of something too long to fit,
-// only the part nearest to `focus` is shown.
-function nudge(from, to, focus, viewFrom, viewTo) {
-  const room = viewTo - viewFrom;
-  if (to - from > room) {
-    const near = Math.min(to, Math.max(from, focus));
-    [from, to] = [Math.max(from, near - room / 2), Math.min(to, near + room / 2)];
-  }
-  if (from < viewFrom) return from - viewFrom;
-  return to > viewTo ? to - viewTo : 0;
 }
 
 function Tile({ node, family, editing, vertical, lines, open, onSelect, onToggle, onTask }) {

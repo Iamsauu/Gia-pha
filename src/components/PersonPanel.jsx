@@ -95,7 +95,7 @@ function BurialPlace({ place: where }) {
 function Anniversary({ person }) {
   const date = nextAnniversary(person.deathDay, person.deathMonth);
   return (
-    <div className="card">
+    <div className="card anniversary">
       <p>Ngày giỗ</p>
       <p className="card-main">{formatLunar(person)}</p>
       <div className="card-row">
