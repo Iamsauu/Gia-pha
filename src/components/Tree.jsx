@@ -1,10 +1,12 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { nodeLines } from "../lib/nodeLines.js";
-import { layoutTree, TILE } from "../lib/treeLayout.js";
+import { plaquePath } from "../lib/plaque.js";
+import { INDENT, layoutTree, TILE } from "../lib/treeLayout.js";
 import { generationClass } from "./generation.js";
 import { Icon } from "./Icon.jsx";
 
 const { width } = TILE;
+const BEAD = 28; // How far the button for the children sticks out.
 const place = ({ x, y, width, height }) => ({ left: x, top: y, width, height });
 
 export function Tree({ family, root, person, editing, settings, expanded, onSelect, onToggle, onVertical, onTask }) {
@@ -90,14 +92,16 @@ function useKeptPlace(tree, { selectedId, rootId, settings }) {
       box.scrollTop += node.y - old.y;
     }
     if (!changed) return;
+    const { offsetLeft, offsetTop } = canvas.current;
+    const heads = vertical ? { left: offsetLeft, top: 16 } : { left: 24, top: offsetTop };
     const show = nodes => {
-      const { offsetLeft, offsetTop } = canvas.current;
-      const heads = vertical ? { left: offsetLeft, top: 16 } : { left: 24, top: offsetTop };
       const from = key => Math.min(...nodes.map(each => each[key]));
-      const right = Math.max(...nodes.map(each => each.x + width));
-      const bottom = Math.max(...nodes.map(each => each.y + each.height));
-      box.scrollLeft += nudge(offsetLeft + from("x"), offsetLeft + right, box.scrollLeft + heads.left, box.scrollLeft + box.clientWidth - 24);
-      box.scrollTop += nudge(offsetTop + from("y"), offsetTop + bottom, box.scrollTop + heads.top, box.scrollTop + box.clientHeight - 24);
+      const right = Math.max(...nodes.map(each => each.x + width)) + (vertical ? 0 : BEAD);
+      const bottom = Math.max(...nodes.map(each => each.y + each.height)) + (vertical ? BEAD : 0);
+      box.scrollLeft += nudge(offsetLeft + from("x"), offsetLeft + right, offsetLeft + node.x + width / 2,
+        box.scrollLeft + heads.left, box.scrollLeft + box.clientWidth - 24);
+      box.scrollTop += nudge(offsetTop + from("y"), offsetTop + bottom, offsetTop + node.y + node.height / 2,
+        box.scrollTop + heads.top, box.scrollTop + box.clientHeight - 24);
     };
     if (node.kids.length) show(node.kids);
     show([node]);
@@ -107,45 +111,54 @@ function useKeptPlace(tree, { selectedId, rootId, settings }) {
 }
 
 // How far to scroll so that from…to is visible. Of something too long to fit,
-// the first part is enough, so that the generations above stay in view.
-function nudge(from, to, viewFrom, viewTo) {
+// only the part nearest to `focus` is shown.
+function nudge(from, to, focus, viewFrom, viewTo) {
   const room = viewTo - viewFrom;
-  if (to - from > room) to = from + room / 2;
+  if (to - from > room) {
+    const near = Math.min(to, Math.max(from, focus));
+    [from, to] = [Math.max(from, near - room / 2), Math.min(to, near + room / 2)];
+  }
   if (from < viewFrom) return from - viewFrom;
   return to > viewTo ? to - viewTo : 0;
 }
 
 function Tile({ node, family, editing, vertical, lines, open, onSelect, onToggle, onTask }) {
-  const { person, selected, onPath } = node;
-  const descendants = family.countDescendants(person.id);
+  const { person, selected, onPath, height } = node;
+  const count = family.countDescendants(person.id);
+  const spouses = family.spouseText(person);
+  const texts = [...lines, spouses].filter(Boolean);
   const state = selected ? "selected" : onPath ? "on-path" : "";
+  // Where the line to the children starts.
+  let exit = { left: "100%", top: node.tile / 2 };
+  if (vertical) exit = { left: node.listed ? INDENT / 2 : "50%", top: "100%" };
   return (
     <div className={`tile ${generationClass(node.generation)} ${state}`} style={place({ ...node, width })}>
-      <div className="tile-top">
-        <button className="tile-main" title={[person.name, ...lines].join("\n")} aria-pressed={selected} onClick={() => onSelect(person.id)}>
-          <span className="tile-name">{person.name}</span>
-          {lines.map(line => <span key={line} className="tile-line">{line}</span>)}
-          <span className={descendants ? "tile-detail with-count" : "tile-detail"}>{family.spouseText(person)}</span>
-        </button>
-        {descendants > 0 && <Toggle person={person} count={descendants} open={open} vertical={vertical} onToggle={onToggle} />}
-      </div>
+      <svg className="plaque" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+        <path className="plaque-body" d={plaquePath(width, height, 10)} />
+        <path className="plaque-frame" d={plaquePath(width, height, 10, 5)} />
+      </svg>
+      <button className="tile-main" title={[person.name, ...texts].join("\n")} aria-pressed={selected} onClick={() => onSelect(person.id)}>
+        <span className="tile-name">{person.name}</span>
+        {texts.map(text => <span key={text} className="tile-line">{text}</span>)}
+      </button>
       {selected && editing && (
         <div className="tile-tools">
           <button onClick={() => onTask({ type: "edit", id: person.id })}>Sửa</button>
           <button onClick={() => onTask({ type: "delete", id: person.id })}>Xóa</button>
         </div>
       )}
+      {count > 0 && <Toggle person={person} count={count} open={open} style={exit} onToggle={onToggle} />}
     </div>
   );
 }
 
-// Shows or hides someone's children without selecting them.
-export function Toggle({ person, count, open, vertical, onToggle }) {
+// Shows or hides someone's children without selecting them. Closed, it says
+// how many descendants are hidden.
+export function Toggle({ person, count, open, style, onToggle }) {
   const label = `${open ? "Thu gọn" : "Mở"} nhánh ${person.name}, ${count} con cháu`;
-  const [closedIcon, openIcon] = vertical ? ["down", "up"] : ["next", "back"];
   return (
-    <button className="toggle" aria-expanded={open} aria-label={label} title={label} onClick={() => onToggle(person.id, !open)}>
-      {count}<Icon name={open ? openIcon : closedIcon} />
+    <button className="toggle" style={style} aria-expanded={open} aria-label={label} title={label} onClick={() => onToggle(person.id, !open)}>
+      <span>{open ? <Icon name="less" /> : count}</span>
     </button>
   );
 }

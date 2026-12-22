@@ -52,7 +52,7 @@ function Child({ family, person, generation, settings, expanded, onSelect }) {
           {nodeLines(person, settings).map(line => <span key={line} className="tile-line">{line}</span>)}
           {family.spouseText(person)}
         </button>
-        {count > 0 && <Toggle person={person} count={count} open={open} vertical onToggle={expanded.set} />}
+        {count > 0 && <Toggle person={person} count={count} open={open} onToggle={expanded.set} />}
       </div>
       {open && (
         <div className="children">
