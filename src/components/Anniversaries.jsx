@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { buildCalendar, upcomingAnniversaries } from "../lib/anniversaries.js";
 import { ROOT_ID } from "../lib/family.js";
 import { formatLunar, formatSolar } from "../lib/lunar.js";
 import { saveFile } from "../lib/saveFile.js";
+import { useKeptScroll } from "../useRoute.js";
 import { BranchFilter } from "./BranchFilter.jsx";
 
 const WEEKDAYS = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
@@ -10,8 +11,8 @@ const weekday = ({ year, month, day }) => WEEKDAYS[new Date(year, month - 1, day
 const countdown = days => (days === 0 ? "hôm nay" : days === 1 ? "ngày mai" : `còn ${days} ngày`);
 
 // The next twelve months of death anniversaries, by solar month.
-export function Anniversaries({ family, onSelect }) {
-  const [branchId, setBranchId] = useState(ROOT_ID);
+export function Anniversaries({ family, branchId, onBranch, onSelect }) {
+  const page = useKeptScroll("days");
   const chosen = family.get(branchId) ? branchId : ROOT_ID;
   const people = useMemo(() => family.withSpouses(chosen), [family, chosen]);
   const entries = useMemo(() => upcomingAnniversaries(people), [people]);
@@ -31,8 +32,8 @@ export function Anniversaries({ family, onSelect }) {
   }
 
   return (
-    <section className="overview anniversaries" aria-label="Lịch giỗ">
-      <BranchFilter branches={branches} value={chosen} onChange={setBranchId} />
+    <section className="overview anniversaries" ref={page} aria-label="Lịch giỗ">
+      <BranchFilter branches={branches} value={chosen} onChange={onBranch} />
       {entries.length > 0 && (
         <div className="calendar-file">
           <button className="button" onClick={download}>Tải vào lịch điện thoại</button>

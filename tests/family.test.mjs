@@ -14,11 +14,11 @@ const find = name => members.find(member => member.name === name && !member.spou
 const person = (id, parentId, order, gender = "male", more = {}) =>
   ({ id, name: id, gender, parentId, otherParentId: null, spouseOf: null, order, adopted: false, ...more });
 const small = createFamily([
-  person("root", null, 1),
-  person("wife1", null, 1, "female", { spouseOf: "root" }), person("wife2", null, 2, "female", { spouseOf: "root" }),
-  person("an", "root", 1, "male", { otherParentId: "wife1" }),
-  person("binh", "root", 2, "female", { otherParentId: "wife1" }),
-  person("cuong", "root", 3, "male", { otherParentId: "wife2" }),
+  person(ROOT_ID, null, 1),
+  person("wife1", null, 1, "female", { spouseOf: ROOT_ID }), person("wife2", null, 2, "female", { spouseOf: ROOT_ID }),
+  person("an", ROOT_ID, 1, "male", { otherParentId: "wife1" }),
+  person("binh", ROOT_ID, 2, "female", { otherParentId: "wife1" }),
+  person("cuong", ROOT_ID, 3, "male", { otherParentId: "wife2" }),
   person("an1", "an", 1), person("an2", "an", 2, "female"), person("binh1", "binh", 1), person("cuong1", "cuong", 1, "female"),
   person("an11", "an1", 1), person("cuong11", "cuong1", 1), person("an111", "an11", 1)
 ]);
@@ -39,7 +39,17 @@ test("search ignores accents and leads to a place on the tree", () => {
   assert.equal(family.get(wife.id).spouseOf, wife.treeId);
   assert.deepEqual(family.search("  "), []);
   assert.deepEqual(family.search("zzz"), []);
-  assert.equal(family.search("nguyen").length, 8);
+  assert.equal(family.search("tự")[0].name, "Nguyễn Công Tự");
+  assert.equal(family.search("tự")[1].name, "Nguyễn Văn Tự");
+  assert.equal(family.search("tú")[0]?.name === "Tùy", false);
+  assert.ok(family.search("luong van").some(result => result.name === "Nguyễn Văn Lượng"), "words in any order");
+});
+
+test("people whose parent was deleted elsewhere are left out instead of breaking the page", () => {
+  const broken = createFamily([...small.members, person("lost", "gone", 1), person("lost-wife", null, 1, "female", { spouseOf: "lost" }),
+    person("loop1", "loop2", 1), person("loop2", "loop1", 1)]);
+  assert.equal(broken.members.length, small.members.length);
+  assert.deepEqual(createFamily([person("x", "gone", 1)]).members, []);
 });
 
 test("direct ancestors and descendants", () => {
@@ -48,11 +58,11 @@ test("direct ancestors and descendants", () => {
   assert.equal(term("an", "an11"), "ông nội");
   assert.equal(term("cuong", "cuong11"), "ông ngoại");
   assert.equal(term("an", "an111"), "cụ");
-  assert.equal(term("root", "an111"), "kỵ");
+  assert.equal(term(ROOT_ID, "an111"), "kỵ");
   assert.equal(term("an1", "an"), "con");
   assert.equal(term("an11", "an"), "cháu");
   assert.equal(term("an111", "an"), "chắt");
-  assert.equal(term("an111", "root"), "chút");
+  assert.equal(term("an111", ROOT_ID), "chút");
 });
 
 test("siblings, cousins, uncles and aunts follow birth order and the family line", () => {
@@ -79,13 +89,13 @@ test("known relations in the real tree", () => {
 });
 
 test("deleting is blocked by children, spouses and stepchildren", () => {
-  assert.deepEqual(small.deleteBlockers(small.get("root")), ["3 con", "2 vợ"]);
+  assert.deepEqual(small.deleteBlockers(small.get(ROOT_ID)), ["3 con", "2 vợ"]);
   assert.deepEqual(small.deleteBlockers(small.get("wife2")), ["1 con ghi người này là mẹ"]);
   assert.deepEqual(small.deleteBlockers(small.get("an111")), []);
 });
 
 test("children are grouped by mother when there are several", () => {
-  assert.deepEqual(small.childGroups(small.get("root")).map(group => group.title), ["2 con với wife1", "1 con với wife2"]);
+  assert.deepEqual(small.childGroups(small.get(ROOT_ID)).map(group => group.title), ["2 con với wife1", "1 con với wife2"]);
   assert.deepEqual(small.childGroups(small.get("an")).map(group => group.title), ["2 con"]);
 });
 

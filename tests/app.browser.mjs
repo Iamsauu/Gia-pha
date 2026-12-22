@@ -92,7 +92,7 @@ const isInView = tile => tile.evaluate(element => {
   return left >= box.left && right <= box.right && top >= box.top && bottom <= box.bottom;
 });
 async function find(page, query, name) {
-  await page.getByRole("searchbox").fill(query);
+  await page.getByRole("searchbox", { name: "Tìm người trong gia phả" }).fill(query);
   await page.locator(".search-results button", { hasText: name }).first().click();
 }
 
@@ -128,6 +128,19 @@ try {
     assert.equal(await page.getByText("Thêm con").count(), 0);
     assert.equal(await page.locator(".admin-bar").count(), 0);
     await shot(page, "visitor");
+  });
+
+  await step("search ranks the given name first and works with the arrow keys", async () => {
+    const field = page.getByRole("searchbox");
+    await field.fill("tự");
+    assert.match(await page.locator(".search-results button").first().textContent(), /^Nguyễn Công Tự/);
+    await field.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Tự" }).waitFor();
+    await field.fill("nguyen");
+    await page.getByText("người nữa. Gõ thêm để lọc.").waitFor();
+    await field.fill("");
   });
 
   await step("search without accents, by keyboard", async () => {
@@ -215,12 +228,25 @@ try {
     await page.locator(".filters button").first().click();
     await page.locator(".anniversaries li button", { hasText: "Phùng Thị Đặc" }).click();
     await page.locator(".panel h2", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+    // Back returns to the list at the same place, with the same filter.
+    await page.goBack();
+    await page.locator(".filters button", { hasText: "Nguyễn Văn Ngọ" }).click();
+    await page.locator(".overview").evaluate(list => { list.scrollTop = 120; });
+    await page.locator(".anniversaries li button").nth(4).click();
+    await page.goBack();
+    await page.locator(".filters button[aria-pressed=true]", { hasText: "Nguyễn Văn Ngọ" }).waitFor();
+    assert.equal(await page.locator(".overview").evaluate(list => list.scrollTop), 120);
+    await page.reload();
+    await page.locator(".anniversaries li").first().waitFor();
+    await find(page, "nguyen van trang", "Nguyễn Văn Tráng");
   });
 
   await step("compare two people", async () => {
     await button(page, "So vai vế với người khác").click();
-    await page.getByRole("combobox").selectOption("gen5_nguyen_van_ho");
-    await page.getByText("chú họ").waitFor();
+    await page.getByRole("searchbox", { name: "Tìm người để so" }).fill("nguyen van ho");
+    await page.locator(".panel .search-results button").first().click();
+    await page.locator(".relation-term", { hasText: "chú họ" }).waitFor();
+    await page.getByText("Nguyễn Văn Hỗ là cháu họ của Nguyễn Văn Tráng").waitFor();
     await page.locator(".shared-name", { hasText: "Nguyễn Văn Lượng" }).waitFor();
     await shot(page, "compare");
   });
@@ -301,13 +327,52 @@ try {
     await shot(page, "review");
     await button(page, "Xác nhận lưu").click();
     await toast(page, "Đã lưu Nguyễn Văn Thử.");
-    await page.locator(".tile.selected", { hasText: "Nguyễn Văn Thử" }).waitFor();
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Tráng" }).waitFor(); // Ready for the next child.
+    await page.locator(".tile", { hasText: "Nguyễn Văn Thử" }).click();
     assert.ok(await isInView(page.locator(".tile.selected")) && await isInView(page.locator(".add-tile")));
     await direct(async db => {
       const added = (await getDocs(collection(db, "members"))).docs.find(entry => entry.data().name === "Nguyễn Văn Thử");
       newId = added.id;
       assert.equal(added.data().deathMonth, 5);
     });
+  });
+
+  await step("add children one after another, then change their order", async () => {
+    await page.locator(".tile.on-path").last().click();
+    const names = () => page.locator(".tile.gen-5 .tile-name").allTextContents();
+    await button(page, "Thêm con").click();
+    await page.getByLabel("Mẹ").selectOption({ label: "Phùng Thị Đặc" });
+    await page.getByLabel("Họ tên").fill("Con Một");
+    await page.keyboard.press("Escape");
+    await page.getByText("Có thay đổi chưa lưu.").waitFor();
+    await button(page, "Xem lại").click();
+    await button(page, "Lưu và thêm con nữa").click();
+    await toast(page, "Đã lưu Con Một.");
+    assert.equal(await page.getByLabel("Họ tên").inputValue(), "");
+    assert.equal(await page.getByLabel("Mẹ").evaluate(field => field.selectedOptions[0].text), "Phùng Thị Đặc", "keeps the mother");
+    await page.getByLabel("Họ tên").fill("Con Hai");
+    await page.getByLabel("Con thứ").selectOption("1");
+    await shot(page, "form-order");
+    await button(page, "Xem lại").click();
+    await button(page, "Xác nhận lưu").click();
+    await toast(page, "Đã lưu Con Hai.");
+    await page.locator(".tile.gen-5").first().getByText("Con Hai").waitFor(); // The list follows a moment later.
+    assert.equal((await names()).at(-1), "Con Một");
+    await page.locator(".tile", { hasText: "Con Hai" }).click();
+    await page.locator(".tile-tools").getByText("Sửa").click();
+    await page.getByLabel("Con thứ").selectOption("17");
+    await button(page, "Xem lại").click();
+    await dialog(page).getByText("thứ 17").waitFor();
+    await button(page, "Xác nhận lưu").click();
+    await page.getByText("con thứ 17 của").waitFor();
+    assert.deepEqual((await names()).slice(-2), ["Con Một", "Con Hai"]);
+    for (const name of ["Con Hai", "Con Một"]) {
+      await page.locator(".tile", { hasText: name }).click();
+      await page.locator(".tile-tools").getByText("Xóa").click();
+      await button(page, "Xác nhận xóa").click();
+      await toast(page, `Đã xóa ${name}.`);
+    }
+    await page.locator(".tile", { hasText: "Nguyễn Văn Thử" }).click();
   });
 
   await step("add a wife, then edit the person", async () => {
@@ -341,16 +406,18 @@ try {
     await shot(page, "tile-years");
   });
 
-  await step("an edit made elsewhere meanwhile is not overwritten", async () => {
+  await step("an edit made elsewhere meanwhile is shown before anything is overwritten", async () => {
     await page.locator(".tile-tools").getByText("Sửa").click();
     await page.getByLabel("Ghi chú").fill("Ghi chú của tôi");
     await direct(db => updateDoc(doc(db, "members", newId), { notes: "Của người khác", updatedAt: serverTimestamp() }));
     await button(page, "Xem lại").click();
     await button(page, "Xác nhận lưu").click();
-    await page.getByText("Người khác vừa sửa hoặc xóa người này.").waitFor();
-    await page.keyboard.press("Escape");
-    await page.locator(".panel").getByText("Của người khác").waitFor();
-    assert.equal((await readMember(newId)).notes, "Của người khác");
+    await page.getByText("Người khác vừa sửa người này.").waitFor();
+    assert.equal((await readMember(newId)).notes, "Của người khác", "not overwritten");
+    await dialog(page).locator("del", { hasText: "Của người khác" }).waitFor();
+    await dialog(page).locator("ins", { hasText: "Ghi chú của tôi" }).waitFor();
+    await button(page, "Xác nhận lưu").click();
+    await page.locator(".panel").getByText("Ghi chú của tôi").waitFor();
   });
 
   await step("deleting is blocked by relatives, then works after confirming", async () => {
@@ -381,6 +448,15 @@ try {
     const [download] = await Promise.all([page.waitForEvent("download"), button(page, "Tải bản sao JSON").click()]);
     assert.equal(JSON.parse(readFileSync(await download.path(), "utf8")).length, 280);
   });
+  await step("a later visit shows the saved copy when the database cannot be reached", async () => {
+    await page.route(/:8080\//, route => route.abort());
+    await page.reload();
+    await page.locator(".tile").first().waitFor({ timeout: 3000 });
+    assert.equal(await page.getByText("Không đọc được cơ sở dữ liệu").count(), 0);
+    await page.unroute(/:8080\//);
+    problems.length = 0; // The refused requests.
+  });
+
   await step("a signed-in admin stays signed in, and signing out returns to the login page", async () => {
     await page.reload();
     await page.getByText("Đang quản trị: quantri").waitFor();
@@ -419,6 +495,9 @@ try {
     await shot(page, "phone-form");
     await button(page, "Hủy").click();
     await button(page, "Xem chi tiết").click();
+    await page.goBack();
+    await page.locator(".current").waitFor(); // Back closes the details first.
+    await button(page, "Xem chi tiết").click();
     await shot(page, "phone-details");
     await button(page, "Xem cây từ người này").click();
     await page.getByText("Cây đang bắt đầu từ Nguyễn Thị Lượng, đời 3.").waitFor();
@@ -429,7 +508,8 @@ try {
     assert.equal(await page.locator(".ancestor").count(), 2);
     await button(page, "Xem chi tiết").click();
     await button(page, "So vai vế với người khác").click();
-    await page.getByRole("combobox").selectOption("gen5_nguyen_van_ho");
+    await page.getByRole("searchbox", { name: "Tìm người để so" }).fill("nguyen van ho");
+    await page.locator(".panel .search-results button").first().click();
     await page.locator(".relation-term").waitFor();
     await shot(page, "phone-compare");
     await exportFile(page, "Nhánh Nguyễn Thị Lượng, 26 người", "PDF, để in");
@@ -444,6 +524,13 @@ try {
     await button(page, "Toàn bộ").click();
     assert.ok(await fitsWidth(page));
     await shot(page, "phone-overview");
+    await page.evaluate(() => window.scrollTo(0, 2500));
+    await page.locator(".overview-names button").nth(60).evaluate(name => name.click());
+    await page.locator(".current").waitFor();
+    assert.equal(await page.evaluate(() => scrollY), 0, "a new screen starts at the top");
+    await page.goBack();
+    await page.locator(".overview").waitFor();
+    await page.waitForFunction(() => scrollY === 2500);
   });
 
   assert.deepEqual(problems, []);

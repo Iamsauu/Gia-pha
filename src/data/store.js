@@ -4,25 +4,34 @@ import {
   connectAuthEmulator, getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
 } from "firebase/auth";
 import {
-  collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocFromServer, getDocsFromServer, getFirestore,
-  limit, onSnapshot, query, runTransaction, serverTimestamp, setDoc, where
+  collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocFromServer, getDocsFromServer, initializeFirestore,
+  limit, onSnapshot, persistentLocalCache, persistentMultipleTabManager, query, runTransaction, serverTimestamp, setDoc, where
 } from "firebase/firestore";
 import { convertTree } from "../lib/convertTree.js";
+import { read, save } from "../lib/storage.js";
 import { emailFor, usernameOf } from "../lib/username.js";
 import { ConflictError, NotAdminError } from "./errors.js";
+
+const COMPLETE_COPY = "members-complete";
+const hasCompleteCopy = () => read(COMPLETE_COPY) === "yes";
 
 const fromSnapshot = snapshot => ({ id: snapshot.id, ...snapshot.data() });
 
 export function createStore(config, useEmulator) {
   const app = initializeApp(config);
   const auth = getAuth(app);
-  const db = getFirestore(app);
+  // Kept on the device: the next visit shows the family at once, also offline,
+  // and Firestore sends only what changed when the last visit was recent.
+  const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
   if (import.meta.env.DEV && useEmulator) {
     connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
     connectFirestoreEmulator(db, "127.0.0.1", 8080);
   }
   const members = collection(db, "members");
   const loadedMark = doc(db, "meta", "members"); // Written once every person has been copied.
+
+  const reorder = (transaction, moves) => moves.forEach(({ id, order }) =>
+    transaction.update(doc(members, id), { order, updatedAt: serverTimestamp() }));
 
   // Admins are documents in "admins", keyed by user ID.
   const isAdmin = async user => (await getDoc(doc(db, "admins", user.uid))).exists();
@@ -58,12 +67,16 @@ export function createStore(config, useEmulator) {
       }
     },
 
+    // The copy on this device may be incomplete until the server has answered once.
     watchMembers(onChange, onError) {
-      return onSnapshot(members, snapshot => {
-        // While offline, Firestore first reports an empty list from its cache.
+      return onSnapshot(members, { includeMetadataChanges: true }, snapshot => {
+        if (!snapshot.metadata.fromCache) save(COMPLETE_COPY, "yes");
+        else if (!hasCompleteCopy()) return;
         if (!snapshot.empty) onChange(snapshot.docs.map(fromSnapshot));
       }, onError);
     },
+
+    hasCompleteCopy,
 
     // The tree saved by the previous site, or null.
     async loadOldTree() {
@@ -71,22 +84,26 @@ export function createStore(config, useEmulator) {
       return snapshot.exists() ? convertTree(JSON.parse(snapshot.data().data)) : null;
     },
 
-    async addMember(record) {
+    // `moves` gives siblings their new order in the same step.
+    async addMember(record, moves) {
       const ref = doc(members);
       // A transaction fails at once when offline, where setDoc would keep waiting.
       await runTransaction(db, async transaction => {
         transaction.set(ref, { ...record, updatedAt: serverTimestamp() });
+        reorder(transaction, moves);
       });
       return ref.id;
     },
 
     // Refuses when someone else changed this person after the page loaded them.
-    async updateMember(loaded, record) {
+    async updateMember(loaded, record, moves) {
       const ref = doc(members, loaded.id);
       await runTransaction(db, async transaction => {
         const current = await transaction.get(ref);
-        if (!current.exists() || !current.data().updatedAt.isEqual(loaded.updatedAt)) throw new ConflictError();
+        if (!current.exists()) throw new ConflictError();
+        if (!current.data().updatedAt.isEqual(loaded.updatedAt)) throw new ConflictError(fromSnapshot(current));
         transaction.set(ref, { ...record, updatedAt: serverTimestamp() });
+        reorder(transaction, moves);
       });
     },
 

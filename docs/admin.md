@@ -1,15 +1,17 @@
 # Admin Editing
 
-Visitors can look at everything without an account. Admins sign in with a username and password to add, edit and delete people directly on the tree. The data is in Firebase Firestore, one document per person; see [members.md](members.md). If the database cannot be read, the site shows the copy bundled with it, read-only, and says so.
+Visitors can look at everything without an account. Admins sign in with a username and password to add, edit and delete people directly on the tree. The data is in Firebase Firestore, one document per person; see [members.md](members.md). Each device keeps a copy of what it last loaded, so later visits open at once, also without a connection; saving needs one. A device without such a copy shows the one bundled with the site, read-only, and says so.
 
 ## Using it
 
 1. Sign in on the first page. **Tiếp tục với tư cách khách** opens the tree without an account, view only; the choice is remembered on that device. **Đăng nhập** in the header returns to the first page.
 2. The selected person gets **Sửa** and **Xóa**, and **+ Thêm con** appears among their children. Wives and husbands are added, edited and deleted in the details panel.
 3. Every change opens a confirmation listing the old and new values. Nothing is written until **Xác nhận lưu** is pressed.
-4. Someone who still has children, a wife or a husband on the tree cannot be deleted; remove or change those first. A deletion cannot be undone.
-5. If another admin changed the same person in the meantime, the save is refused and nothing is overwritten.
-6. **Đăng xuất** signs out.
+4. **Con thứ** (or **Thứ tự** for wives and husbands) sets the place among siblings; the others move along in the same save. New children go last unless you choose otherwise. To enter several children, press **Lưu và thêm con nữa**: the window stays open and keeps the mother.
+5. Someone who still has children, a wife or a husband on the tree cannot be deleted; remove or change those first. A deletion cannot be undone.
+6. If another admin changed the same person in the meantime, nothing is overwritten. The window loads their version, puts your changes on top, and asks you to confirm again.
+7. Esc does not close a window with unsaved changes; press **Hủy** to drop them.
+8. **Đăng xuất** signs out.
 
 ## Starting the tree from one person
 
@@ -21,7 +23,7 @@ Visitors can look at everything without an account. Admins sign in with a userna
 
 ## Exporting
 
-**Xuất** in the header saves the whole tree, or the branch of the selected person, as a PDF or a PNG. Visitors can use it too. The same choices for the tiles are in this window; they start as in the settings and count only for that file. Everyone is on one page; the PDF uses the smallest paper on which names stay readable (A4 to A0; the whole tree now needs A2). The PDF holds a picture, so its text cannot be searched or copied.
+**Xuất** in the header saves the whole tree, the part now shown, or the branch of the selected person, as a PDF or a PNG. Visitors can use it too. The same choices for the tiles are in this window; they start as in the settings and count only for that file. Everyone is on one page; the PDF uses the smallest paper on which names stay readable (A4 to A0; the whole tree now needs A2). The PDF holds a picture, so its text cannot be searched or copied.
 
 The same window saves the people as a CSV table for Excel or as GEDCOM 5.5.1 for other genealogy programs. GEDCOM has no Vietnamese lunar dates, so anniversaries go into notes. Neither file can be loaded back into the site; the JSON backup is the complete copy.
 
@@ -31,7 +33,7 @@ The same window saves the people as a CSV table for Excel or as GEDCOM 5.5.1 for
 
 ## Links
 
-The address ends in the ID of the selected person, and **Chia sẻ** copies or shares it. The link opens that person for anyone, after the first page.
+The address ends in the ID of the selected person, and **Chia sẻ** copies or shares it. The link opens that person for anyone, after the first page. The browser's Back button returns to the previous person or list, with its filter and place kept.
 
 ## Who is an admin
 

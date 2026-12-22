@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { read, save } from "./lib/storage.js";
 
 const phone = window.matchMedia("(max-width: 759px)");
 
@@ -7,23 +8,6 @@ export function useIsPhone() {
     phone.addEventListener("change", onChange);
     return () => phone.removeEventListener("change", onChange);
   }, () => phone.matches);
-}
-
-// Storage can be blocked by the browser; choices then last until the page is closed.
-function read(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function save(key, value) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Nothing to do.
-  }
 }
 
 // Remembered, so the family sees the login page only once on each device.

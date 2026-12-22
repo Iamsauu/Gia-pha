@@ -18,7 +18,24 @@ function groupBy(members, key) {
 
 export const spouseWord = person => (person.gender === "male" ? "vợ" : "chồng");
 
-export function createFamily(members) {
+// Leaves out people whose parent or spouse was deleted elsewhere at the same
+// moment, because they have no place on the tree.
+function connected(everyone) {
+  const byId = new Map(everyone.map(member => [member.id, member]));
+  const checked = new Map([[ROOT_ID, byId.has(ROOT_ID)]]);
+  const reaches = id => {
+    if (!checked.has(id)) {
+      checked.set(id, false); // Also ends a loop.
+      const member = byId.get(id);
+      if (member) checked.set(id, reaches(member.spouseOf || member.parentId));
+    }
+    return checked.get(id);
+  };
+  return everyone.filter(member => reaches(member.id));
+}
+
+export function createFamily(everyone) {
+  const members = connected(everyone);
   const byId = new Map(members.map(member => [member.id, member]));
   const children = groupBy(members, "parentId");
   const spouses = groupBy(members, "spouseOf");
@@ -64,13 +81,27 @@ export function createFamily(members) {
     return person.parentId ? `${generation} · con ${get(person.parentId).name}` : generation;
   }
 
-  function search(query, limit = 8) {
-    const words = normalize(query.trim());
-    if (!words) return [];
+  // Best matches first: the given name, then the start of any word, then any
+  // letters. Accents count when they were typed, so "tự" puts Tự before Tư.
+  function search(query) {
+    const typed = query.trim().toLowerCase().normalize("NFC");
+    const words = normalize(typed).split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const hasAccents = normalize(typed) !== typed;
+    const rank = person => {
+      const names = `${person.name} ${person.alias || ""}`.toLowerCase().normalize("NFC");
+      const parts = normalize(names).split(/[\s;,]+/);
+      if (!words.every(word => normalize(names).includes(word))) return null;
+      let score = 2;
+      if (words.every(word => parts.some(part => part.startsWith(word)))) score = 1;
+      if (` ${normalize(person.name)}`.endsWith(` ${words.join(" ")}`)) score = 0;
+      return score + (hasAccents && !` ${names} `.includes(` ${typed} `) ? 3 : 0);
+    };
     return members
-      .filter(person => normalize(`${person.name} ${person.alias || ""}`).includes(words))
-      .slice(0, limit)
-      .map(person => ({ id: person.id, name: person.name, where: describe(person), treeId: person.spouseOf || person.id }));
+      .map(person => ({ person, score: rank(person) }))
+      .filter(({ score }) => score !== null)
+      .sort((a, b) => a.score - b.score)
+      .map(({ person }) => ({ id: person.id, name: person.name, where: describe(person), treeId: person.spouseOf || person.id }));
   }
 
   // Children grouped by their other parent when there is more than one spouse.

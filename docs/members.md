@@ -19,6 +19,7 @@ The site stores one Firestore document per person in `members`, including spouse
 | `updatedAt` | server time | |
 
 - Generation is calculated from `parentId`. The old `title` (Cụ Ông, Bà…) is not stored because it follows from generation and gender.
+- Changing someone's `order` renumbers the siblings in the same transaction.
 - `parentId` and `spouseOf` cannot change after creation. To move someone, delete and add them again.
 - The rules cannot see whether a person still has children or a spouse, so the site checks before deleting.
 - There is no history. Take a JSON backup before large edits.
@@ -37,7 +38,7 @@ Once `meta/members` exists, the site reads `members` and admins can edit. `famil
 
 Afterwards, disable Google under Authentication > Sign-in method and delete the old entries in `admins` that have an email address as their ID.
 
-To go back to the old tree, delete `meta/members` in the console. The next copy fails its check if people were added in the meantime, so delete the `members` collection first.
+To go back to the old tree, delete `meta/members` in the console. Devices that have already opened the new data keep reading `members` until their site data is cleared. The next copy fails its check if people were added in the meantime, so delete the `members` collection first.
 
 `node scripts/convert-tree.mjs family_tree.json members.json` writes the same records to a file, for checking.
 

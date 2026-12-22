@@ -54,7 +54,8 @@ export function useDatabase() {
         setAdmin(username);
         setAdminChecked(true);
       });
-      if (await opened.hasMembers()) {
+      // A device that already holds the members need not ask first where they are.
+      if (opened.hasCompleteCopy() || await opened.hasMembers()) {
         if (!active) return;
         stopMembers = opened.watchMembers(members => show(members, "members"), showBundled);
         return;
@@ -81,5 +82,7 @@ export function useDatabase() {
     setRound(value => value + 1);
   }, []);
 
-  return { store, ...data, admin, adminChecked, canEdit: Boolean(admin) && data.source === "members", reload };
+  return {
+    hasDatabase: Boolean(firebaseConfig), store, ...data, admin, adminChecked, canEdit: Boolean(admin) && data.source === "members", reload
+  };
 }

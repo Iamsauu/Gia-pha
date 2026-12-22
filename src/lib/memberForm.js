@@ -2,15 +2,19 @@
 const FIELDS = [
   ["name", "Họ tên"], ["gender", "Giới tính"], ["alias", "Tên tự, hiệu"],
   ["birthYear", "Năm sinh"], ["deathYear", "Năm mất"], ["death", "Ngày giỗ"],
-  ["otherParentId", "Cha hoặc mẹ còn lại"], ["adopted", "Con nuôi"], ["burialPlace", "Nơi an táng"], ["notes", "Ghi chú"]
+  ["position", "Thứ tự"], ["otherParentId", "Cha hoặc mẹ còn lại"], ["adopted", "Con nuôi"], ["burialPlace", "Nơi an táng"], ["notes", "Ghi chú"]
 ];
 const LIMITS = { name: 200, alias: 200, burialPlace: 300, notes: 5000 }; // Same limits as firestore.rules.
 
 export const EMPTY_FORM = {
-  name: "", gender: "male", alias: "", birthYear: "", deathYear: "", deathDay: "", deathMonth: "", otherParentId: "", adopted: false, burialPlace: "", notes: ""
+  name: "", gender: "male", alias: "", birthYear: "", deathYear: "", deathDay: "", deathMonth: "", position: "", otherParentId: "", adopted: false, burialPlace: "", notes: ""
 };
 
-export function formFromMember(member) {
+export const siblingsInOrder = (member, family) =>
+  (member.spouseOf ? family.spousesOf(member.spouseOf) : family.childrenOf(member.parentId));
+
+// An empty position means last.
+export function formFromMember(member, family) {
   return {
     name: member.name,
     gender: member.gender,
@@ -19,6 +23,7 @@ export function formFromMember(member) {
     deathYear: String(member.deathYear || ""),
     deathDay: String(member.deathDay || ""),
     deathMonth: String(member.deathMonth || ""),
+    position: String(siblingsInOrder(member, family).findIndex(sibling => sibling.id === member.id) + 1 || ""),
     otherParentId: member.otherParentId || "",
     adopted: member.adopted,
     burialPlace: member.burialPlace || "",
@@ -55,6 +60,7 @@ function display(form, key, family) {
   if (key === "gender") return form.gender === "male" ? "Nam" : "Nữ";
   if (key === "death") return form.deathDay || form.deathMonth ? `${form.deathDay} tháng ${form.deathMonth} âm lịch` : "";
   if (key === "otherParentId") return family.get(form.otherParentId)?.name || "";
+  if (key === "position") return form.position && `thứ ${form.position}`;
   if (key === "adopted") return form.adopted ? "Có" : "";
   return form[key].trim();
 }
@@ -98,11 +104,21 @@ export function recordFromForm(form, place) {
   return record;
 }
 
-export function placeForNew(mode, relative, family) {
-  const siblings = mode === "child" ? family.childrenOf(relative.id) : family.spousesOf(relative.id);
+export function placeForNew(mode, relative) {
+  return { parentId: mode === "child" ? relative.id : null, spouseOf: mode === "spouse" ? relative.id : null };
+}
+
+// The order number for a place among siblings (or wives), and the siblings
+// that have to move for it. `id` is null for a new person.
+export function placeInOrder(siblings, id, position) {
+  const now = siblings.findIndex(sibling => sibling.id === id) + 1;
+  if (!position) return { order: Math.max(0, ...siblings.map(sibling => sibling.order)) + 1, moves: [] };
+  if (now === Number(position)) return { order: siblings[now - 1].order, moves: [] };
+  const line = siblings.filter(sibling => sibling.id !== id);
+  line.splice(Number(position) - 1, 0, null);
   return {
-    parentId: mode === "child" ? relative.id : null,
-    spouseOf: mode === "spouse" ? relative.id : null,
-    order: Math.max(0, ...siblings.map(sibling => sibling.order)) + 1
+    order: Number(position),
+    moves: line.flatMap((sibling, index) =>
+      (sibling && sibling.order !== index + 1 ? [{ id: sibling.id, order: index + 1 }] : []))
   };
 }

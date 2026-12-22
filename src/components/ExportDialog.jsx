@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { buildCsv, buildGedcom } from "../export/dataFiles.js";
 import { exportTree, fileName } from "../export/exportTree.js";
 import { ROOT_ID } from "../lib/family.js";
@@ -8,9 +8,10 @@ import { TileOptions } from "./TileOptions.jsx";
 
 const count = (family, id) => family.countDescendants(id) + 1;
 
-export function ExportDialog({ family, person, settings, onClose, onDone }) {
-  const canBranch = person.id !== ROOT_ID;
-  const [scope, setScope] = useState("all");
+export function ExportDialog({ family, person, root, settings, onClose, onDone }) {
+  // The whole tree, the part on screen and the selected person's branch, without repeats.
+  const branches = [...new Set([root, person])].filter(member => member.id !== ROOT_ID);
+  const [scope, setScope] = useState(root.id);
   const [format, setFormat] = useState("pdf");
   const [options, setOptions] = useState(settings); // Starts as on screen; changes stay in this export.
   const isPicture = format === "pdf" || format === "png";
@@ -22,11 +23,10 @@ export function ExportDialog({ family, person, settings, onClose, onDone }) {
     setBusy(true);
     setError("");
     try {
-      const rootId = scope === "all" ? ROOT_ID : person.id;
-      if (isPicture) await exportTree(family, rootId, format, options);
+      if (isPicture) await exportTree(family, scope, format, options);
       else {
         const [build, ending, type] = format === "csv" ? [buildCsv, "csv", "text/csv"] : [buildGedcom, "ged", "text/plain"];
-        saveFile(new Blob([build(family, family.withSpouses(rootId))], { type }), `${fileName(family, rootId)}.${ending}`);
+        saveFile(new Blob([build(family, family.withSpouses(scope))], { type }), `${fileName(family, scope)}.${ending}`);
       }
       onDone();
     } catch (problem) {
@@ -47,10 +47,13 @@ export function ExportDialog({ family, person, settings, onClose, onDone }) {
       <form onSubmit={save}>
         <fieldset className="choices" disabled={busy}>
           <legend>Phạm vi</legend>
-          {choice("scope", "all", scope, setScope, `Toàn bộ cây, ${count(family, ROOT_ID)} người`)}
-          {canBranch
-            ? choice("scope", "branch", scope, setScope, `Nhánh ${person.name}, ${count(family, person.id)} người`)
-            : <p className="soft">Để xuất một nhánh, hãy chọn người đó trên cây trước.</p>}
+          {choice("scope", ROOT_ID, scope, setScope, `Toàn bộ cây, ${count(family, ROOT_ID)} người`)}
+          {branches.map(member => (
+            <Fragment key={member.id}>
+              {choice("scope", member.id, scope, setScope, `Nhánh ${member.name}, ${count(family, member.id)} người`)}
+            </Fragment>
+          ))}
+          {!branches.length && <p className="soft">Để xuất một nhánh, hãy chọn người đó trên cây trước.</p>}
         </fieldset>
         <fieldset className="choices" disabled={busy}>
           <legend>Định dạng</legend>
