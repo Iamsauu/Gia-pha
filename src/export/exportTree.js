@@ -1,5 +1,6 @@
 // Draws the tree on a canvas and saves it as PNG or PDF.
 import { normalize, ROOT_ID } from "../lib/family.js";
+import { nodeLines } from "../lib/nodeLines.js";
 import { formatSolar } from "../lib/lunar.js";
 import { saveFile } from "../lib/saveFile.js";
 import { BOX, layoutExport } from "./layout.js";
@@ -15,14 +16,14 @@ const MAX_SCALE = 3;
 const MAX_SIDE = 16000;
 const CANVAS_AREAS = [40e6, 16e6, 6e6]; // Phones refuse large canvases, so smaller ones follow.
 
-export async function exportTree(family, rootId, format) {
+export async function exportTree(family, rootId, format, options) {
   const context = document.createElement("canvas").getContext("2d");
-  await loadFonts(family.members.map(member => member.name).join(" "));
+  await loadFonts(family.members.map(member => `${member.name} ${member.alias || ""}`).join(" "));
   const measure = (text, kind) => {
     context.font = FONTS[kind];
     return context.measureText(text).width;
   };
-  const tree = layoutExport(family, rootId, measure);
+  const tree = layoutExport(family, rootId, measure, person => nodeLines(person, options));
   const heading = headingFor(family, rootId);
   context.font = FONTS.title;
   const titleWidth = context.measureText(heading.title).width;
@@ -42,7 +43,7 @@ const legendSpace = legend => (legend.length > 1 ? 40 : 0);
 
 // Loads the letters that are needed, Vietnamese ones included, before drawing.
 async function loadFonts(text) {
-  await Promise.all(Object.values(FONTS).map(font => document.fonts.load(font, `${text} Gia phả họ`)));
+  await Promise.all(Object.values(FONTS).map(font => document.fonts.load(font, `${text} Gia phả họ sinh mất – 0123456789`)));
 }
 
 function headingFor(family, rootId) {

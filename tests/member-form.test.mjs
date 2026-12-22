@@ -6,7 +6,7 @@ import { formFromMember, formForNew, listChanges, placeForNew, recordFromForm, v
 const father = { id: "root_ancestor", name: "Cha", gender: "male", parentId: null, otherParentId: null, spouseOf: null, order: 1, adopted: false };
 const mother = { ...father, id: "mother", name: "Mẹ", gender: "female", spouseOf: "root_ancestor" };
 const child = { ...father, id: "child", name: "Con", parentId: "root_ancestor", otherParentId: "mother", order: 3,
-  alias: "Hiệu A", deathDay: 14, deathMonth: 5, notes: "x", source: "1:2.02" };
+  alias: "Hiệu A", birthYear: 1890, deathYear: 1960, deathDay: 14, deathMonth: 5, notes: "x", source: "1:2.02" };
 const family = createFamily([father, mother, child]);
 
 test("an unchanged form gives back the same record and no changes", () => {
@@ -48,5 +48,9 @@ test("a name and a complete date are needed", () => {
   assert.equal(validateForm(form), "");
   assert.match(validateForm({ ...form, name: "  " }), /họ tên/);
   assert.match(validateForm({ ...form, deathMonth: "" }), /cả ngày và tháng/);
+  assert.match(validateForm({ ...form, birthYear: "90" }), /Năm sinh/);
+  assert.match(validateForm({ ...form, deathYear: "2999" }), /Năm mất/);
+  assert.match(validateForm({ ...form, birthYear: "1970" }), /sau năm sinh/);
+  assert.equal(validateForm({ ...form, birthYear: "", deathYear: "" }), "");
   assert.match(validateForm({ ...form, notes: "x".repeat(5001) }), /5000/);
 });

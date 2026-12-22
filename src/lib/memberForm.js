@@ -1,12 +1,13 @@
 // Turns the edit form into a member record, with checks and a list of changes.
 const FIELDS = [
-  ["name", "Họ tên"], ["gender", "Giới tính"], ["alias", "Hiệu"], ["death", "Ngày giỗ"],
+  ["name", "Họ tên"], ["gender", "Giới tính"], ["alias", "Tên tự, hiệu"],
+  ["birthYear", "Năm sinh"], ["deathYear", "Năm mất"], ["death", "Ngày giỗ"],
   ["otherParentId", "Cha hoặc mẹ còn lại"], ["adopted", "Con nuôi"], ["notes", "Ghi chú"]
 ];
 const LIMITS = { name: 200, alias: 200, notes: 5000 }; // Same limits as firestore.rules.
 
 export const EMPTY_FORM = {
-  name: "", gender: "male", alias: "", deathDay: "", deathMonth: "", otherParentId: "", adopted: false, notes: ""
+  name: "", gender: "male", alias: "", birthYear: "", deathYear: "", deathDay: "", deathMonth: "", otherParentId: "", adopted: false, notes: ""
 };
 
 export function formFromMember(member) {
@@ -14,6 +15,8 @@ export function formFromMember(member) {
     name: member.name,
     gender: member.gender,
     alias: member.alias || "",
+    birthYear: String(member.birthYear || ""),
+    deathYear: String(member.deathYear || ""),
     deathDay: String(member.deathDay || ""),
     deathMonth: String(member.deathMonth || ""),
     otherParentId: member.otherParentId || "",
@@ -31,6 +34,15 @@ export function formForNew(mode, relative, family) {
 
 export function validateForm(form) {
   if (!form.name.trim()) return "Cần nhập họ tên.";
+  for (const [key, label] of [["birthYear", "Năm sinh"], ["deathYear", "Năm mất"]]) {
+    const year = form[key].trim();
+    if (year && !(/^\d{4}$/.test(year) && Number(year) >= 1000 && Number(year) <= new Date().getFullYear())) {
+      return `${label} cần là bốn chữ số và không ở tương lai.`;
+    }
+  }
+  if (form.birthYear.trim() && form.deathYear.trim() && Number(form.deathYear) < Number(form.birthYear)) {
+    return "Năm mất phải sau năm sinh.";
+  }
   if (!form.deathDay !== !form.deathMonth) return "Ngày giỗ cần cả ngày và tháng.";
   for (const [key, limit] of Object.entries(LIMITS)) {
     if (form[key].trim().length > limit) return `${FIELDS.find(field => field[0] === key)[1]} dài quá ${limit} ký tự.`;
@@ -74,6 +86,8 @@ export function recordFromForm(form, place) {
   };
   if (form.alias.trim()) record.alias = form.alias.trim();
   if (form.notes.trim()) record.notes = form.notes.trim();
+  if (form.birthYear.trim()) record.birthYear = Number(form.birthYear);
+  if (form.deathYear.trim()) record.deathYear = Number(form.deathYear);
   if (form.deathDay) {
     record.deathDay = Number(form.deathDay);
     record.deathMonth = Number(form.deathMonth);

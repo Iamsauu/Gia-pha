@@ -51,7 +51,7 @@ test("everyone can read, only admins can write", async () => {
 });
 
 test("an admin can create, update and delete", async () => {
-  await assertSucceeds(save(admin, "new", person({ otherParentId: "wife", alias: "Hiệu A", deathDay: 30, deathMonth: 12, notes: "x", source: "1:2.02" })));
+  await assertSucceeds(save(admin, "new", person({ otherParentId: "wife", alias: "Hiệu A", birthYear: 1890, deathYear: 1960, deathDay: 30, deathMonth: 12, notes: "x", source: "1:2.02" })));
   await assertSucceeds(save(admin, "new_wife", spouse("new")));
   await assertSucceeds(save(admin, "new", person({ name: "Tên mới" })));
   await assertSucceeds(remove(admin, "new_wife"));
@@ -62,7 +62,7 @@ test("invalid values are refused", async () => {
   const bad = [
     { name: "  " }, { name: 5 }, { gender: "other" }, { order: 0 }, { order: 1.5 }, { adopted: "no" },
     { alias: "" }, { notes: 3 }, { deathDay: 3 }, { deathMonth: 3 }, { deathDay: 31, deathMonth: 1 },
-    { deathDay: 1, deathMonth: 13 }, { extra: true }, { updatedAt: new Date(0) }
+    { deathDay: 1, deathMonth: 13 }, { extra: true }, { birthYear: "1900" }, { deathYear: 90 }, { birthYear: 1950, deathYear: 1900 }, { updatedAt: new Date(0) }
   ];
   for (const values of bad) await assertFails(save(admin, "new", person(values)));
   const { gender, ...incomplete } = person();

@@ -27,7 +27,7 @@ service cloud.firestore {
     function isValidMember(id) {
       let member = request.resource.data;
       return member.keys().hasAll(["name", "gender", "parentId", "otherParentId", "spouseOf", "order", "adopted", "updatedAt"])
-        && member.keys().hasOnly(["name", "gender", "alias", "parentId", "otherParentId", "spouseOf", "order",
+        && member.keys().hasOnly(["name", "gender", "alias", "birthYear", "deathYear", "parentId", "otherParentId", "spouseOf", "order",
           "deathDay", "deathMonth", "adopted", "notes", "source", "updatedAt"])
         && member.name is string && member.name.trim().size() > 0 && member.name.size() <= 200
         && member.gender in ["male", "female"]
@@ -36,9 +36,21 @@ service cloud.firestore {
         && isOptionalText(member, "alias", 200)
         && isOptionalText(member, "notes", 5000)
         && isOptionalText(member, "source", 100)
+        && hasValidYears(member)
         && hasValidDeathDate(member)
         && hasValidPlace(id, member)
         && member.updatedAt == request.time;
+    }
+
+    // Years of birth and death, each optional.
+    function isYear(value) {
+      return value is int && value >= 1000 && value <= 2200;
+    }
+
+    function hasValidYears(member) {
+      return (!("birthYear" in member) || isYear(member.birthYear))
+        && (!("deathYear" in member) || isYear(member.deathYear))
+        && (!("birthYear" in member && "deathYear" in member) || member.birthYear <= member.deathYear);
     }
 
     // Lunar day and month, both or neither.

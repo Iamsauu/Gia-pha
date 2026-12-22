@@ -2,13 +2,15 @@ import { useState } from "react";
 import { exportTree } from "../export/exportTree.js";
 import { ROOT_ID } from "../lib/family.js";
 import { Dialog } from "./Dialog.jsx";
+import { TileOptions } from "./TileOptions.jsx";
 
 const count = (family, id) => family.countDescendants(id) + 1;
 
-export function ExportDialog({ family, person, onClose, onDone }) {
+export function ExportDialog({ family, person, settings, onClose, onDone }) {
   const canBranch = person.id !== ROOT_ID;
   const [scope, setScope] = useState("all");
   const [format, setFormat] = useState("pdf");
+  const [options, setOptions] = useState(settings); // Starts as on screen; changes stay in this export.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -17,7 +19,7 @@ export function ExportDialog({ family, person, onClose, onDone }) {
     setBusy(true);
     setError("");
     try {
-      await exportTree(family, scope === "all" ? ROOT_ID : person.id, format);
+      await exportTree(family, scope === "all" ? ROOT_ID : person.id, format, options);
       onDone();
     } catch (problem) {
       console.error(problem);
@@ -47,6 +49,8 @@ export function ExportDialog({ family, person, onClose, onDone }) {
           {choice("format", "pdf", format, setFormat, "PDF, để in")}
           {choice("format", "png", format, setFormat, "PNG, ảnh để gửi")}
         </fieldset>
+        <TileOptions family={family} options={options} disabled={busy}
+          onChange={(key, value) => setOptions({ ...options, [key]: value })} />
         {error && <p className="error" role="alert">{error}</p>}
         <div className="dialog-actions">
           <button className="button" type="button" disabled={busy} onClick={onClose}>Hủy</button>

@@ -1,13 +1,15 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
+import { nodeLines } from "../lib/nodeLines.js";
 import { layoutBranch, TILE } from "../lib/family.js";
 import { generationClass } from "./generation.js";
 import { Icon } from "./Icon.jsx";
 
 const place = ({ x, y, width, height }) => ({ left: x, top: y, width, height });
 
-export function Tree({ family, root, person, editing, onSelect, onTask }) {
-  const branch = useMemo(() => layoutBranch(family, person.id, { editing, rootId: root.id }),
-    [family, person.id, root.id, editing]);
+export function Tree({ family, root, person, editing, settings, onSelect, onTask }) {
+  const branch = useMemo(() => layoutBranch(family, person.id, {
+    editing, rootId: root.id, heightOf: someone => TILE.height + nodeLines(someone, settings).length * TILE.line
+  }), [family, person.id, root.id, editing, settings]);
   const scroller = useRef(null);
   const selected = useRef(null);
 
@@ -15,7 +17,7 @@ export function Tree({ family, root, person, editing, onSelect, onTask }) {
   useLayoutEffect(() => {
     scroller.current.scrollLeft = scroller.current.scrollWidth;
     selected.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [person.id, root.id]);
+  }, [person.id, root.id, settings]);
 
   return (
     <section className="tree" aria-label="Cây gia phả" ref={scroller}>
@@ -31,7 +33,7 @@ export function Tree({ family, root, person, editing, onSelect, onTask }) {
           <div key={index} className={line.onPath ? "wire on-path" : "wire"} style={place(line)} aria-hidden="true" />
         ))}
         {branch.nodes.map(node => (
-          <Tile key={node.person.id} node={node} family={family} editing={editing} onSelect={onSelect} onTask={onTask}
+          <Tile key={node.person.id} node={node} family={family} editing={editing} lines={nodeLines(node.person, settings)} onSelect={onSelect} onTask={onTask}
             ref={node.selected ? selected : null} />
         ))}
         {branch.add && (
@@ -45,15 +47,16 @@ export function Tree({ family, root, person, editing, onSelect, onTask }) {
   );
 }
 
-function Tile({ node, family, editing, onSelect, onTask, ref }) {
+function Tile({ node, family, editing, lines, onSelect, onTask, ref }) {
   const { person, selected, onPath } = node;
   const descendants = family.countDescendants(person.id);
   const state = selected ? "selected" : onPath ? "on-path" : "";
   return (
     <div ref={ref} className={`tile ${generationClass(node.generation)} ${state}`}
       style={place({ ...node, width: TILE.width })}>
-      <button className="tile-main" title={person.name} aria-pressed={selected} onClick={() => onSelect(person.id)}>
+      <button className="tile-main" title={[person.name, ...lines].join("\n")} aria-pressed={selected} onClick={() => onSelect(person.id)}>
         <span className="tile-name">{person.name}</span>
+        {lines.map(line => <span key={line} className="tile-line">{line}</span>)}
         <span className="tile-detail">
           <span>{family.spouseText(person)}</span>
           {descendants > 0 && <Descendants count={descendants} />}

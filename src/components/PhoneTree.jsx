@@ -1,9 +1,10 @@
+import { nodeLines } from "../lib/nodeLines.js";
 import { generationClass } from "./generation.js";
 import { Icon } from "./Icon.jsx";
 import { Descendants } from "./Tree.jsx";
 
 // One person at a time: ancestors above, children below.
-export function PhoneTree({ family, root, person, editing, onSelect, onTask, onDetails }) {
+export function PhoneTree({ family, root, person, editing, settings, onSelect, onTask, onDetails }) {
   const path = family.pathTo(person.id);
   const first = path.indexOf(root);
   const children = family.childrenOf(person.id);
@@ -16,7 +17,7 @@ export function PhoneTree({ family, root, person, editing, onSelect, onTask, onD
       ))}
       <div className="current">
         <h2>{person.name}</h2>
-        <p>{place(family, person, path.length)}</p>
+        <p>{[place(family, person, path.length), ...nodeLines(person, settings)].join(" · ")}</p>
         <div className="actions">
           <button className="button primary" onClick={onDetails}>Xem chi tiết</button>
           {editing && <button className="button" onClick={() => onTask({ type: "edit", id: person.id })}>Sửa</button>}
@@ -28,7 +29,11 @@ export function PhoneTree({ family, root, person, editing, onSelect, onTask, onD
           const descendants = family.countDescendants(child.id);
           return (
             <button key={child.id} className={`child ${generationClass(path.length + 1)}`} onClick={() => onSelect(child.id)}>
-              <span><span className="tile-name">{child.name}</span>{family.spouseText(child)}</span>
+              <span>
+                <span className="tile-name">{child.name}</span>
+                {nodeLines(child, settings).map(line => <span key={line} className="tile-line">{line}</span>)}
+                {family.spouseText(child)}
+              </span>
               {descendants > 0 && <Descendants count={descendants} />}
             </button>
           );

@@ -15,9 +15,13 @@ Visitors can look at everything without an account. Admins sign in with a userna
 
 **Xem cây từ người này** in the details panel makes that person the first column, for visitors and admins alike. Generation numbers stay the real ones. **Xem từ cụ tổ** brings the whole tree back, and so does opening someone outside the shown part. Nothing in the database changes.
 
+## Settings
+
+**Cài đặt** chooses what each person's tile shows besides the name: years of birth and death, and tên tự or hiệu. It also has the dark theme. Everyone can use it; the choices stay on that device and do not affect others. Admins enter the years in the edit window.
+
 ## Exporting
 
-**Xuất** in the header saves the whole tree, or the branch of the selected person, as a PDF or a PNG. Visitors can use it too. Everyone is on one page; the PDF uses the smallest paper on which names stay readable (A4 to A0; the whole tree now needs A2). The PDF holds a picture, so its text cannot be searched or copied.
+**Xuất** in the header saves the whole tree, or the branch of the selected person, as a PDF or a PNG. Visitors can use it too. The same choices for the tiles are in this window; they start as in the settings and count only for that file. Everyone is on one page; the PDF uses the smallest paper on which names stay readable (A4 to A0; the whole tree now needs A2). The PDF holds a picture, so its text cannot be searched or copied.
 
 ## Who is an admin
 

@@ -12,7 +12,7 @@ const measure = (text, kind) => text.length * (kind === "name" ? 8.5 : 7);
 
 test("an export shows everyone below the chosen person once, without overlaps", () => {
   for (const { id } of members.filter(member => !member.spouseOf)) {
-    const { boxes, wires, width, height } = layoutExport(family, id, measure);
+    const { boxes, wires, width, height } = layoutExport(family, id, measure, person => (person.alias ? [person.alias] : []));
     assert.equal(new Set(boxes.map(box => box.id)).size, family.countDescendants(id) + 1, id);
     assert.equal(boxes.length, family.countDescendants(id) + 1, id);
     for (const [index, a] of boxes.entries()) {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { convertTree } from "../src/lib/convertTree.js";
+import { nodeLines } from "../src/lib/nodeLines.js";
 import { createFamily, findRelation, layoutBranch, ROOT_ID, TILE } from "../src/lib/family.js";
 
 const members = convertTree(JSON.parse(readFileSync(new URL("../family_tree.json", import.meta.url), "utf8")));
@@ -95,11 +96,22 @@ test("the tree can start from anyone and keeps the real generation numbers", () 
   assert.ok(small.isWithin("an11", "an") && small.isWithin("an", "an") && !small.isWithin("cuong1", "an"));
 });
 
+test("tiles show only the chosen lines that have something to say", () => {
+  const all = { showAlias: true, showYears: true };
+  assert.deepEqual(nodeLines({ alias: "Hiệu A", birthYear: 1890, deathYear: 1960 }, all), ["Hiệu A", "1890 – 1960"]);
+  assert.deepEqual(nodeLines({ birthYear: 1890 }, all), ["sinh 1890"]);
+  assert.deepEqual(nodeLines({ deathYear: 1960 }, all), ["mất 1960"]);
+  assert.deepEqual(nodeLines({}, all), []);
+  assert.deepEqual(nodeLines({ alias: "Hiệu A", birthYear: 1890 }, { showAlias: false, showYears: false }), []);
+});
+
 test("tiles never overlap or leave the canvas, for anyone, with and without editing", () => {
   for (const { id } of members.filter(member => !member.spouseOf)) {
     const roots = family.pathTo(id).map(person => person.id);
     for (const [editing, rootId] of roots.flatMap(root => [[false, root], [true, root]])) {
-      const { nodes, add, width, height, columns } = layoutBranch(family, id, { editing, rootId });
+      const { nodes, add, width, height, columns } = layoutBranch(family, id, {
+        editing, rootId, heightOf: person => TILE.height + (person.alias ? TILE.line : 0)
+      });
       const boxes = add ? [...nodes, { ...add, height: TILE.height }] : nodes;
       assert.equal(nodes.filter(node => node.selected).length, 1, id);
       assert.equal(Boolean(add), editing, id);

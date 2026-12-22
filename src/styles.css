@@ -164,15 +164,16 @@ button:disabled { cursor: default; opacity: .65; }
 .wire.on-path { background: var(--main); }
 .tile { position: absolute; display: flex; flex-direction: column; overflow: hidden; border-radius: 6px; }
 .tile.on-path { box-shadow: inset 0 0 0 3px var(--ochre); }
-.tile-main { flex: none; width: 100%; height: 52px; padding: 5px 10px; font-size: 13px; line-height: 1.35; }
+.tile-main { flex: 1; width: 100%; min-height: 0; padding: 5px 10px; font-size: 13px; line-height: 1.35; }
 .tile-main:hover { background: rgb(255 255 255 / .12); }
 .tile:is(.gen-3, .gen-4, .gen-5, .selected) .tile-main:hover { background: rgb(11 38 48 / .07); }
 .tile-main:focus-visible, .tile-tools button:focus-visible { outline-color: currentColor; outline-offset: -4px; }
 .tile-name { display: block; font: 600 16px/1.35 var(--serif); }
-.tile .tile-name, .tile-detail > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-line { display: block; }
+.tile .tile-name, .tile .tile-line, .tile-detail > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile-detail { display: flex; justify-content: space-between; gap: 6px; }
 .descendants { flex: none; display: inline-flex; align-items: center; gap: 2px; }
-.tile-tools { display: flex; border-top: 1px solid rgb(11 38 48 / .35); }
+.tile-tools { flex: none; display: flex; border-top: 1px solid rgb(11 38 48 / .35); }
 .tile-tools button { flex: 1; height: 44px; font-size: 14px; font-weight: 600; text-align: center; }
 .tile-tools button + button { border-left: 1px solid rgb(11 38 48 / .35); }
 .tile-tools button:hover { background: rgb(11 38 48 / .07); }
@@ -269,6 +270,7 @@ dialog progress { width: 100%; accent-color: #2a6478; }
 .choices legend { padding: 0; font-weight: 600; }
 .choices .check { margin: 0; font-weight: 400; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; }
+.check-note { padding-left: 30px; font-size: 14px; }
 .check input { width: 20px; height: 20px; margin: 0; accent-color: #2a6478; }
 .error { margin-top: 14px; color: var(--danger); font-weight: 600; }
 .changes > div { padding: 10px 0; border-top: 1px solid var(--line); }
@@ -281,7 +283,8 @@ dialog progress { width: 100%; accent-color: #2a6478; }
   .app { height: auto; min-height: 100dvh; }
   .main { display: block; }
   .header-bar { gap: 10px 8px; padding: 12px 16px; }
-  .tabs button, .header-button { padding: 0 10px; font-size: 14px; }
+  .tabs, .header-actions { gap: 4px; }
+  .tabs button, .header-button { padding: 0 8px; font-size: 14px; }
   .brand, .search { flex-basis: 100%; max-width: none; }
   .search { order: 3; }
   .notice-bar { padding: 8px 16px; }

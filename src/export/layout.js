@@ -8,12 +8,13 @@ const FAMILY_GAP = 10; // Extra space around someone who has children.
 const PAGE_RATIO = Math.SQRT2; // A4, A3, A2…
 
 // `measure(text, kind)` gives the width of a text, kind being "name" or "detail".
-export function layoutExport(family, rootId, measure) {
+// `linesFor(person)` gives extra lines to write under the name.
+export function layoutExport(family, rootId, measure, linesFor = () => []) {
   const root = family.get(rootId);
   const generation = family.generationOf(rootId);
-  const branches = family.childrenOf(rootId).map(child => block(family, child, generation + 1, measure));
-  const beside = joinChildren(box(family, root, generation, measure), branches);
-  const options = [beside, ...columnCounts(branches).map(columns => stack(box(family, root, generation, measure), columns))];
+  const branches = family.childrenOf(rootId).map(child => block(family, child, generation + 1, measure, linesFor));
+  const own = box(family, root, generation, measure, linesFor);
+  const options = [joinChildren(own, branches), ...columnCounts(branches).map(columns => stack(own, columns))];
   // The layout that can be printed largest on a standard page.
   return options.reduce((best, option) => (printScale(option) > printScale(best) ? option : best));
 }
@@ -23,14 +24,13 @@ function printScale({ width, height }) {
   return Math.min(PAGE_RATIO / long, 1 / short);
 }
 
-function box(family, person, generation, measure) {
+function box(family, person, generation, measure, linesFor) {
   const room = BOX.width - 2 * BOX.padX;
   const names = wrap(person.name, room, text => measure(text, "name"));
   const word = spouseWord(person);
-  const details = family.spousesOf(person.id).flatMap(spouse => {
-    const text = spouse.name.toLowerCase().startsWith(word) ? spouse.name : `${word} ${spouse.name}`;
-    return wrap(text, room, line => measure(line, "detail"));
-  });
+  const spouses = family.spousesOf(person.id)
+    .map(({ name }) => (name.toLowerCase().startsWith(word) ? name : `${word} ${name}`));
+  const details = [...linesFor(person), ...spouses].flatMap(text => wrap(text, room, line => measure(line, "detail")));
   const height = 2 * BOX.padY + names.length * BOX.nameLine + details.length * BOX.detailLine;
   return { id: person.id, x: 0, y: 0, width: BOX.width, height, generation, names, details };
 }
@@ -46,9 +46,9 @@ function wrap(text, room, measure) {
 }
 
 // A person on the left, their descendants to the right.
-function block(family, person, generation, measure) {
-  const children = family.childrenOf(person.id).map(child => block(family, child, generation + 1, measure));
-  return joinChildren(box(family, person, generation, measure), children);
+function block(family, person, generation, measure, linesFor) {
+  const children = family.childrenOf(person.id).map(child => block(family, child, generation + 1, measure, linesFor));
+  return joinChildren(box(family, person, generation, measure, linesFor), children);
 }
 
 function joinChildren(own, children) {

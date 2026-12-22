@@ -70,10 +70,11 @@ const button = (page, name, exact = true) => page.getByRole("button", { name, ex
 const dialog = page => page.getByRole("dialog");
 const toast = (page, text) => page.locator(".toast", { hasText: text }).waitFor();
 const fitsWidth = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-async function exportFile(page, scope, format) {
+async function exportFile(page, scope, format, extras = []) {
   await button(page, "Xuất").click();
   await page.getByRole("radio", { name: scope }).check();
   await page.getByRole("radio", { name: format }).check();
+  for (const extra of extras) await page.getByLabel(extra).check();
   if (scope.startsWith("Nhánh")) await shot(page, `export-${page.viewportSize().width}`);
   const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Tải xuống").click()]);
   await toast(page, "Đã tạo tệp.");
@@ -158,11 +159,14 @@ try {
     assert.equal(whole.name, "gia-pha-toan-bo.pdf");
     assert.equal(whole.data.subarray(0, 5).toString(), "%PDF-");
     const branch = await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "PNG, ảnh để gửi");
+    const detailed = await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "PNG, ảnh để gửi", ["Tên tự, hiệu"]);
+    assert.ok(detailed.data.readUInt32BE(20) > branch.data.readUInt32BE(20), "extra lines make the picture taller");
+    assert.equal(await page.locator(".tile", { hasText: "Hiệu Phúc Ngôn" }).count(), 0, "the screen keeps its own settings");
     assert.equal(branch.name, "gia-pha-nguyen-van-trang.png");
     assert.equal(branch.data.subarray(1, 4).toString(), "PNG");
     assert.ok(branch.data.readUInt32BE(16) > 1000, "wide enough to read");
     if (shots) {
-      await exportFile(page, "Toàn bộ cây, 232 người", "PNG, ảnh để gửi");
+      await exportFile(page, "Toàn bộ cây, 232 người", "PNG, ảnh để gửi", ["Tên tự, hiệu"]);
       await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "PDF, để in");
     }
   });
@@ -185,11 +189,29 @@ try {
     await page.locator(".tile.selected").waitFor();
   });
 
-  await step("dark theme is remembered", async () => {
-    await button(page, "Tối").click();
+  await step("settings show the other name on the tiles and are remembered", async () => {
+    await find(page, "nguyen van cuong", "Nguyễn Văn Cường");
+    const tile = page.locator(".tile.selected");
+    assert.equal(await tile.getByText("Hiệu Phúc Khang").count(), 0);
+    await button(page, "Cài đặt").click();
+    await page.getByText("Chưa có ai được ghi năm sinh hoặc năm mất.").waitFor();
+    await page.getByLabel("Tên tự, hiệu").check();
+    await page.getByLabel("Năm sinh, năm mất").check();
+    await shot(page, "settings");
+    await button(page, "Đóng").click();
+    await tile.getByText("Hiệu Phúc Khang").waitFor();
+    await shot(page, "tiles");
     await page.reload();
-    await button(page, "Sáng").waitFor();
+    await page.locator(".tile", { hasText: "Hiệu Phúc Ngôn" }).first().waitFor();
+  });
+
+  await step("dark theme is remembered", async () => {
+    await button(page, "Cài đặt").click();
+    await page.getByLabel("Nền tối").check();
+    await button(page, "Đóng").click();
+    await page.reload();
     await page.locator(".tile").first().waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
     await shot(page, "dark");
   });
   await page.context().close();
@@ -248,11 +270,24 @@ try {
     await page.locator(".tile-tools").getByText("Sửa").click();
     await button(page, "Xem lại").click();
     await page.getByText("Chưa có thay đổi nào.").waitFor();
-    await page.getByLabel("Hiệu").fill("Hiệu Thử");
+    await page.getByLabel("Tên tự, hiệu").fill("Hiệu Thử");
+    await page.getByLabel("Năm sinh").fill("1890");
+    await page.getByLabel("Năm mất").fill("1880");
+    await button(page, "Xem lại").click();
+    await page.getByText("Năm mất phải sau năm sinh.").waitFor();
+    await page.getByLabel("Năm mất").fill("1960");
     await button(page, "Xem lại").click();
     await button(page, "Xác nhận lưu").click();
     await page.locator(".panel").getByText("Hiệu Thử").waitFor();
     assert.equal((await readMember(newId)).alias, "Hiệu Thử");
+    assert.equal((await readMember(newId)).birthYear, 1890);
+    await button(page, "Cài đặt").click();
+    await page.getByLabel("Năm sinh, năm mất").check();
+    await page.getByLabel("Tên tự, hiệu").check();
+    await button(page, "Đóng").click();
+    await page.locator(".tile.selected").getByText("1890 – 1960").waitFor();
+    assert.ok(await isInView(page.locator(".tile.selected")));
+    await shot(page, "tile-years");
   });
 
   await step("an edit made elsewhere meanwhile is not overwritten", async () => {
@@ -322,6 +357,11 @@ try {
     await button(page, "Đăng nhập").click();
     await signIn(page, "quantri", "mat-khau-1");
     await button(page, "Thêm con").waitFor();
+    await button(page, "Cài đặt").click();
+    await page.getByLabel("Tên tự, hiệu").check();
+    await button(page, "Đóng").click();
+    await page.locator(".child", { hasText: "Trùm Cách" }).waitFor();
+    assert.ok(await fitsWidth(page));
     await shot(page, "phone-admin");
     await button(page, "Sửa").click();
     assert.ok(await fitsWidth(page));

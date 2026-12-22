@@ -35,11 +35,18 @@ export function useGuest() {
   }];
 }
 
-export function useTheme() {
-  const [theme, setTheme] = useState(() => (read("theme") === "dark" ? "dark" : "light"));
+// What the settings panel controls, with the names used in the browser's storage.
+const SETTINGS = { showYears: "show-years", showAlias: "show-alias", dark: "dark" };
+
+export function useSettings() {
+  const [settings, setSettings] = useState(() =>
+    Object.fromEntries(Object.entries(SETTINGS).map(([key, name]) => [key, read(name) === "yes"])));
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    save("theme", theme);
-  }, [theme]);
-  return [theme, () => setTheme(current => (current === "dark" ? "light" : "dark"))];
+    document.documentElement.dataset.theme = settings.dark ? "dark" : "light";
+  }, [settings.dark]);
+  const change = (key, value) => {
+    setSettings(current => ({ ...current, [key]: value }));
+    save(SETTINGS[key], value ? "yes" : "no");
+  };
+  return [settings, change];
 }

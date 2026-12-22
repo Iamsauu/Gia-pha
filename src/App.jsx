@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDatabase } from "./data/useDatabase.js";
-import { useGuest, useIsPhone, useTheme } from "./hooks.js";
+import { useGuest, useIsPhone, useSettings } from "./hooks.js";
 import { createFamily, ROOT_ID } from "./lib/family.js";
 import { AdminBar } from "./components/AdminBar.jsx";
 import { ComparePanel } from "./components/ComparePanel.jsx";
@@ -13,6 +13,7 @@ import { LoginPage } from "./components/LoginPage.jsx";
 import { Overview } from "./components/Overview.jsx";
 import { PersonPanel } from "./components/PersonPanel.jsx";
 import { PhoneTree } from "./components/PhoneTree.jsx";
+import { SettingsDialog } from "./components/SettingsDialog.jsx";
 import { Tree } from "./components/Tree.jsx";
 
 export function App() {
@@ -20,7 +21,7 @@ export function App() {
   const { members, canEdit, store } = database;
   const family = useMemo(() => (members ? createFamily(members) : null), [members]);
   const phone = useIsPhone();
-  const [theme, toggleTheme] = useTheme();
+  const [settings, changeSetting] = useSettings();
   const [guest, browseAsGuest] = useGuest();
   const [selectedId, setSelectedId] = useState(ROOT_ID);
   const [rootId, setRootId] = useState(ROOT_ID); // Whom the tree starts from.
@@ -29,6 +30,7 @@ export function App() {
   const [sheetOpen, setSheetOpen] = useState(false); // On phones the panel replaces the tree.
   const [task, setTask] = useState(null); // { type: "edit" | "child" | "spouse" | "delete", id }
   const [exporting, setExporting] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState("");
 
   useEffect(() => {
@@ -61,9 +63,9 @@ export function App() {
 
   const header = (
     <Header
-      family={family} view={view} theme={theme} admin={database.admin} canSignIn={Boolean(store)}
+      family={family} view={view} admin={database.admin} canSignIn={Boolean(store)}
       onView={next => { setView(next); setSheetOpen(false); setPanel("person"); }}
-      onSelect={select} onToggleTheme={toggleTheme} onExport={() => setExporting(true)}
+      onSelect={select} onSettings={() => setSettingsOpen(true)} onExport={() => setExporting(true)}
       onSignIn={() => browseAsGuest(false)} onSignOut={signOut}
     />
   );
@@ -97,10 +99,10 @@ export function App() {
       )}
       <main className="main">
         {showTree && !phone && (
-          <Tree family={family} root={root} person={person} editing={canEdit} onSelect={select} onTask={setTask} />
+          <Tree family={family} root={root} person={person} editing={canEdit} settings={settings} onSelect={select} onTask={setTask} />
         )}
         {showTree && phone && !sheetOpen && (
-          <PhoneTree family={family} root={root} person={person} editing={canEdit} onSelect={select} onTask={setTask}
+          <PhoneTree family={family} root={root} person={person} editing={canEdit} settings={settings} onSelect={select} onTask={setTask}
             onDetails={() => setSheetOpen(true)} />
         )}
         {view === "all" && <Overview family={family} onSelect={select} />}
@@ -128,8 +130,11 @@ export function App() {
         <EditDialog family={family} mode={task.type} person={taskPerson} store={store} onClose={() => setTask(null)}
           onDone={(name, newId) => finish(`Đã lưu ${name}.`, task.type === "child" ? newId : null)} />
       )}
+      {settingsOpen && (
+        <SettingsDialog family={family} settings={settings} onChange={changeSetting} onClose={() => setSettingsOpen(false)} />
+      )}
       {exporting && (
-        <ExportDialog family={family} person={person} onClose={() => setExporting(false)}
+        <ExportDialog family={family} person={person} settings={settings} onClose={() => setExporting(false)}
           onDone={() => { setExporting(false); setToast("Đã tạo tệp."); }} />
       )}
       <div className="toast" role="status">{toast}</div>

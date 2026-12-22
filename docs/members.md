@@ -6,7 +6,8 @@ The site stores one Firestore document per person in `members`, including spouse
 | --- | --- | --- |
 | `name` | text | One person's name |
 | `gender` | `male` / `female` | |
-| `alias` | text, optional | Hiệu |
+| `alias` | text, optional | Tên tự, hiệu or another name |
+| `birthYear`, `deathYear` | whole numbers, optional | 1000 to 2200; the PDF gives none |
 | `parentId` | member ID or null | Parent who belongs to the family line; null for the ancestor and for spouses |
 | `otherParentId` | member ID or null | The other parent: a spouse of `parentId`, or null when unknown |
 | `spouseOf` | member ID or null | Set only on people who married in |

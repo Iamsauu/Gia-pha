@@ -157,12 +157,12 @@ function relationTerm(family, first, second, firstLine, secondLine, secondPath) 
   return up === -2 ? "cháu họ" : "chắt họ";
 }
 
-export const TILE = { width: 176, height: 52, gapX: 32, gapY: 8, tools: 45 };
+export const TILE = { width: 176, height: 52, line: 18, gapX: 32, gapY: 8, tools: 45 };
 
 // Places the open branch: one column per generation, each column centred on
 // the selected person of the column before it. The first column holds rootId,
 // who must be the selected person or one of their ancestors.
-export function layoutBranch(family, selectedId, { editing = false, rootId = ROOT_ID } = {}) {
+export function layoutBranch(family, selectedId, { editing = false, rootId = ROOT_ID, heightOf = () => TILE.height } = {}) {
   const { width, height, gapX, gapY, tools } = TILE;
   const fullPath = family.pathTo(selectedId);
   const above = fullPath.findIndex(person => person.id === rootId); // Generations left out.
@@ -172,8 +172,8 @@ export function layoutBranch(family, selectedId, { editing = false, rootId = ROO
   const nodes = [];
   const lines = [];
   // The first person sits halfway down the second column.
-  const secondColumn = levels[1].length * (height + gapY) - gapY;
-  const rootTop = Math.max(0, Math.round((secondColumn - height) / 2));
+  const columnHeight = people => people.reduce((sum, person) => sum + heightOf(person) + gapY, -gapY);
+  const rootTop = Math.max(0, Math.round((columnHeight(levels[1]) - heightOf(path[0])) / 2));
   let anchor = 0;
   let bottom = 0;
   let add = null;
@@ -186,17 +186,18 @@ export function layoutBranch(family, selectedId, { editing = false, rootId = ROO
       if (editing) add = { x, y: Math.max(0, anchor - height / 2) };
       return;
     }
-    const total = people.length * (height + gapY) - gapY + (editing && isLast ? tools : 0);
+    const total = columnHeight(people) + (editing && isLast ? tools : 0);
     let y = column ? Math.max(0, Math.round(anchor - total / 2)) : rootTop;
     const middles = [];
     let nextAnchor = anchor;
     for (const person of people) {
       const onPath = person.id === path[column]?.id;
       const selected = onPath && isLast;
-      const boxHeight = height + (selected && editing ? tools : 0);
+      const ownHeight = heightOf(person);
+      const boxHeight = ownHeight + (selected && editing ? tools : 0);
       nodes.push({ person, x, y, height: boxHeight, generation: above + column + 1, onPath, selected });
-      middles.push({ y: y + height / 2, onPath });
-      if (onPath) nextAnchor = y + height / 2;
+      middles.push({ y: y + ownHeight / 2, onPath });
+      if (onPath) nextAnchor = y + ownHeight / 2;
       y += boxHeight + gapY;
     }
     columns.push({ x, generation: above + column + 1, count: people.length });

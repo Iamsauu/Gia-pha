@@ -79,8 +79,14 @@ export function EditDialog({ family, mode, person, store, onClose, onDone }) {
           <label className="field">Giới tính
             <select name="gender" value={form.gender} onChange={change}><option value="male">Nam</option><option value="female">Nữ</option></select>
           </label>
-          <label className="field">Hiệu
+          <label className="field">Tên tự, hiệu
             <input name="alias" value={form.alias} onChange={change} autoComplete="off" />
+          </label>
+          <label className="field">Năm sinh
+            <input name="birthYear" value={form.birthYear} onChange={change} inputMode="numeric" maxLength="4" autoComplete="off" />
+          </label>
+          <label className="field">Năm mất
+            <input name="deathYear" value={form.deathYear} onChange={change} inputMode="numeric" maxLength="4" autoComplete="off" />
           </label>
           <label className="field">Giỗ, ngày âm
             <select name="deathDay" value={form.deathDay} onChange={change}>

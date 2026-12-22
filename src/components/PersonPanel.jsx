@@ -1,5 +1,6 @@
 import { calendarLink, formatSolar, nextAnniversary } from "../lib/lunar.js";
 import { spouseWord } from "../lib/family.js";
+import { yearsText } from "../lib/nodeLines.js";
 import { Icon } from "./Icon.jsx";
 import { place } from "./PhoneTree.jsx";
 
@@ -13,6 +14,7 @@ export function PersonPanel({ family, person, editing, onSelect, onTask, onSetRo
       <h2>{person.name}</h2>
       <p className="soft">{place(family, person, family.generationOf(person.id))}</p>
       {person.alias && <p>{person.alias}</p>}
+      {yearsText(person) && <p className="years">{yearsText(person)}</p>}
       {person.adopted && <p>Con nuôi</p>}
       {onSetRoot && <button className="button set-root" onClick={onSetRoot}>Xem cây từ người này</button>}
       {person.deathDay && <Anniversary person={person} />}
@@ -56,7 +58,7 @@ export function PersonPanel({ family, person, editing, onSelect, onTask, onSetRo
 }
 
 function spouseInfo(spouse) {
-  return [spouse.alias, spouse.deathDay && `giỗ ${lunarDate(spouse)}`, spouse.notes].filter(Boolean).join(" · ")
+  return [spouse.alias, yearsText(spouse), spouse.deathDay && `giỗ ${lunarDate(spouse)}`, spouse.notes].filter(Boolean).join(" · ")
     || "Chưa có thêm thông tin";
 }
 
