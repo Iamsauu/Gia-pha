@@ -1,0 +1,12 @@
+{
+  "name": "gia-pha",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/family-data.test.js tests/convert-tree.test.mjs",
+    "test:rules": "npx -y firebase-tools@16.0.1 emulators:exec --only firestore --project demo-giapha \"node --test tests/rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.1"
+  }
+}

@@ -21,6 +21,70 @@ service cloud.firestore {
         && tree.updatedBy == request.auth.token.email;
     }
 
+    // Family members: one document per person, including spouses.
+    // Site code adds, edits and deletes them one at a time.
+    function isOptionalText(member, field, maxLength) {
+      return !(field in member)
+        || (member[field] is string && member[field].size() > 0 && member[field].size() <= maxLength);
+    }
+
+    function isMember(id) {
+      return exists(/databases/$(database)/documents/members/$(id));
+    }
+
+    function isValidMember(id) {
+      let member = request.resource.data;
+      return member.keys().hasAll(["name", "gender", "parentId", "otherParentId", "spouseOf", "order", "adopted", "updatedAt"])
+        && member.keys().hasOnly(["name", "gender", "alias", "parentId", "otherParentId", "spouseOf", "order",
+          "deathDay", "deathMonth", "adopted", "notes", "source", "updatedAt"])
+        && member.name is string && member.name.trim().size() > 0 && member.name.size() <= 200
+        && member.gender in ["male", "female"]
+        && member.order is int && member.order >= 1
+        && member.adopted is bool
+        && isOptionalText(member, "alias", 200)
+        && isOptionalText(member, "notes", 5000)
+        && isOptionalText(member, "source", 100)
+        && hasValidDeathDate(member)
+        && hasValidPlace(id, member)
+        && member.updatedAt == request.time;
+    }
+
+    // Lunar day and month, both or neither.
+    function hasValidDeathDate(member) {
+      return (!("deathDay" in member) && !("deathMonth" in member))
+        || (member.deathDay is int && member.deathDay >= 1 && member.deathDay <= 30
+          && member.deathMonth is int && member.deathMonth >= 1 && member.deathMonth <= 12);
+    }
+
+    // Everyone is the ancestor, a child of a member, or the spouse of a member.
+    function hasValidPlace(id, member) {
+      return (id == "root_ancestor"
+          && member.parentId == null && member.otherParentId == null && member.spouseOf == null)
+        || (id != "root_ancestor" && member.spouseOf == null
+          && member.parentId is string && member.parentId != id && isMember(member.parentId)
+          && (member.otherParentId == null || isSpouse(member.otherParentId, member.parentId)))
+        || (id != "root_ancestor" && member.parentId == null && member.otherParentId == null
+          && member.spouseOf is string && member.spouseOf != id && isMember(member.spouseOf));
+    }
+
+    function isSpouse(id, memberId) {
+      return id is string && isMember(id)
+        && get(/databases/$(database)/documents/members/$(id)).data.spouseOf == memberId;
+    }
+
+    // Parent and spouse links are fixed once created, so an edit cannot make a
+    // loop. The site refuses to delete someone who still has children or a
+    // spouse; rules cannot check that.
+    match /members/{id} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidMember(id);
+      allow update: if isAdmin() && isValidMember(id)
+        && request.resource.data.parentId == resource.data.parentId
+        && request.resource.data.spouseOf == resource.data.spouseOf;
+      allow delete: if isAdmin() && id != "root_ancestor";
+    }
+
+    // Old storage, used by the current site until the React version replaces it.
     // Everyone can read the tree; admins replace it one version at a time.
     match /family/tree {
       allow read: if true;

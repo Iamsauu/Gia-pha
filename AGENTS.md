@@ -9,6 +9,7 @@ This repository contains a Vietnamese family-tree viewer built with plain HTML, 
 - `app.js`: embedded `familyData`, the `FamilyTreeVisualizer` class, and UI event handlers; `overview.js`: grouped family overview.
 - `family_tree.json`: standalone copy of the genealogy data.
 - `admin.js`: admin mode for adding, editing and deleting members on the tree; `firebase-store.js` loads and saves the tree in Firestore with Google sign-in; `firebase-config.js` (not committed; written at deploy from the repository secrets `APIKEY`, `AUTHDOMAIN`, `PROJECTID`, `STORAGEBUCKET`, `MESSAGINGSENDERID`, `APPID`, see `firebase-config.example.js`) holds the Firebase web config; `firestore.rules` limits writes to accounts listed in `admins`. See `docs/admin.md`.
+- `scripts/convert-tree.mjs`: converts the old tree into one record per person for the upcoming React version; see `docs/members.md`.
 - `tools/sync-embedded-data.js`: copies a downloaded tree into `family_tree.json` and the embedded `familyData`.
 - `.github/workflows/deploy.yml`: publishes the repository root to GitHub Pages on pushes to `main` or manual dispatch.
 
