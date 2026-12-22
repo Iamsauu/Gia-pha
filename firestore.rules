@@ -84,7 +84,17 @@ service cloud.firestore {
       allow delete: if isAdmin() && id != "root_ancestor";
     }
 
-    // Old storage, used by the current site until the React version replaces it.
+    // Written once, when every person has been copied into /members. Until then
+    // the site keeps reading the old tree.
+    match /meta/members {
+      allow read: if true;
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(["loadedAt"])
+        && request.resource.data.loadedAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Old storage, used by the previous site and read by the React site until /members is loaded.
     // Everyone can read the tree; admins replace it one version at a time.
     match /family/tree {
       allow read: if true;

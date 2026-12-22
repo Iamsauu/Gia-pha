@@ -1,45 +1,31 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
+A Vietnamese family-tree site: React 19, built with Vite, data in Firebase Firestore, hosted on GitHub Pages.
 
-This repository contains a Vietnamese family-tree viewer built with plain HTML, CSS, JavaScript, and D3 v7.
+## Structure
 
-- `index.html`: page structure, toolbar, sidebar, and CDN dependencies.
-- `style.css` and `layout.css`: themes, tree cards, overview layout, and mobile styling.
-- `app.js`: embedded `familyData`, the `FamilyTreeVisualizer` class, and UI event handlers; `overview.js`: grouped family overview.
-- `family_tree.json`: standalone copy of the genealogy data.
-- `admin.js`: admin mode for adding, editing and deleting members on the tree; `firebase-store.js` loads and saves the tree in Firestore with Google sign-in; `firebase-config.js` (not committed; written at deploy from the repository secrets `APIKEY`, `AUTHDOMAIN`, `PROJECTID`, `STORAGEBUCKET`, `MESSAGINGSENDERID`, `APPID`, see `firebase-config.example.js`) holds the Firebase web config; `firestore.rules` limits writes to accounts listed in `admins`. See `docs/admin.md`.
-- `scripts/convert-tree.mjs`: converts the old tree into one record per person for the upcoming React version; see `docs/members.md`.
-- `tools/sync-embedded-data.js`: copies a downloaded tree into `family_tree.json` and the embedded `familyData`.
-- `.github/workflows/deploy.yml`: publishes the repository root to GitHub Pages on pushes to `main` or manual dispatch.
+- `src/App.jsx`: which screen, person and dialog is open. `src/components/`: one file per part of the screen. `src/styles.css`: all styles; see `DESIGN.md`.
+- `src/lib/`: plain functions without React or Firebase: `family.js` (lookups, tree layout, forms of address), `lunar.js` (Vietnamese lunar calendar), `memberForm.js` (edit form), `convertTree.js` (old nested tree to one record per person).
+- `src/data/`: `store.js` is the only file that talks to Firebase; `useDatabase.js` chooses between the database, the old tree and the bundled copy.
+- `family_tree.json`: the data transcribed from the PDF, in the old nested format; also the bundled copy. See `docs/genealogy-data.md`.
+- `firestore.rules`: who may write, and what a valid person is. Publishing them is a manual step.
+- `docs/admin.md`: admin use and Firebase setup. `docs/members.md`: database fields and the switch from the old tree.
+- `.github/workflows/deploy.yml`: tests, builds and deploys on pushes to `main`, or by hand from Actions.
 
-`tests/` contains data and layout checks; `docs/` explains source references and viewing modes. Fonts, icons, and D3 load from external services.
+## Commands
 
-## Build, Test, and Development Commands
+- `npm install`, then `npm run dev`: http://127.0.0.1:8000. Without `.env.local` (see `.env.example`) it shows the bundled copy.
+- `npm test`: data, layout, kinship, calendar and form checks.
+- `npm run test:rules`: security rules on the Firestore emulator. Needs Java 25 or later.
+- `npm run test:app`: the whole site in a browser against the emulators. Also needs Playwright with Chromium (`npm install --no-save playwright`). `SCREENSHOTS=<folder>` keeps pictures.
+- `npm run build`: writes `dist/`.
 
-No dependency installation or build step is required.
+To try editing by hand without touching real data, run `npx firebase-tools emulators:start --project demo-giapha`, add a document `admins/admin@example.com`, and open `http://127.0.0.1:8000/?emulator=admin@example.com`.
 
-- `python3 -m http.server 8000 --bind 127.0.0.1`: serve the repository locally; open `http://127.0.0.1:8000`.
-- Open `index.html` directly for a quick preview; embedded data supports `file://` use. Internet access is needed for CDN resources.
-- `node --check app.js`: check JavaScript syntax when Node.js is available.
-- `node --test tests/family-data.test.js`: validate genealogy data, PDF parent connections, and relationship logic.
-- `python3 -m json.tool family_tree.json > /dev/null`: validate JSON syntax.
-- `git diff --check`: catch whitespace errors before committing.
+## Style
 
-## Coding Style & Naming Conventions
+Two-space indentation, semicolons, double quotes. Components in PascalCase files, everything else camelCase; CSS classes in kebab-case. Use the CSS variables for colours. Keep Vietnamese text with its diacritics, and keep existing IDs such as `gen2_nguyen_van_luong`.
 
-Use two-space indentation and match nearby formatting. JavaScript uses semicolons, `const`/`let`, camelCase methods and variables, and PascalCase classes. Use kebab-case for HTML IDs and CSS classes. Reuse CSS custom properties for colors, spacing, and theme behavior. No formatter or linter is configured.
+## Commits and pull requests
 
-Preserve Vietnamese text and diacritics. Keep stable genealogy IDs such as `gen2_nguyen_van_luong`, and update both data copies together. The viewer shows embedded `familyData` first, then the Firestore copy when Firebase is configured.
-
-## Testing Guidelines
-
-Tests use Node's built-in runner; no coverage threshold is configured. Run the data tests and syntax checks above, then manually check rendering, search, node expansion, sidebar details, relationship comparison, zoom/pan, orientation changes, and theme persistence. Check desktop and narrow mobile layouts, and inspect the browser console for errors.
-
-Run `node tests/layout.browser.cjs` with Playwright available for viewport and interaction checks; see `docs/layout.md` for setup.
-
-## Commit & Pull Request Guidelines
-
-Follow the existing short, imperative commit subjects: `Add GitHub Pages deployment workflow` or `Reduce level spacing between generations`. Keep changes focused.
-
-PRs should explain the change, link relevant issues, and list validation performed. Include screenshots for visual changes. Review genealogy edits carefully and avoid committing secrets or unintended personal information: deployed static files are publicly accessible.
+Short imperative subjects, such as `Add GitHub Pages deployment workflow`. PRs explain the change, list the checks that were run, and include screenshots for visual changes. Never commit keys; use `.env.local` locally and repository secrets on GitHub. Everything deployed is public, so check genealogy edits for unintended personal information.

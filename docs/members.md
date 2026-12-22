@@ -1,6 +1,6 @@
 # Members database
 
-The React version stores one Firestore document per person in `members`, including spouses. The current site still uses `family/tree`; both sets of rules live in `firestore.rules` until the switch.
+The site stores one Firestore document per person in `members`, including spouses. Until the switch below is done it reads the old `family/tree` instead, read-only; both sets of rules live in `firestore.rules`.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -18,13 +18,23 @@ The React version stores one Firestore document per person in `members`, includi
 
 - Generation is calculated from `parentId`. The old `title` (Cụ Ông, Bà…) is not stored because it follows from generation and gender.
 - `parentId` and `spouseOf` cannot change after creation. To move someone, delete and add them again.
-- The rules cannot see whether a person still has children or a spouse, so the site must check before deleting.
+- The rules cannot see whether a person still has children or a spouse, so the site checks before deleting.
 - There is no history. Take a JSON backup before large edits.
 - The admin's email is not stored on members, because everyone can read them.
 
 ## Converting the old tree
 
-`node scripts/convert-tree.mjs family_tree.json members.json` writes 280 records in an order that can be saved one by one. For the switch, use a fresh **Tải bản sao JSON** backup from the live site as the input.
+Do these in order. The live site keeps working after each step.
+
+1. Publish `firestore.rules` in the Firebase console. The previous site keeps working under them.
+2. Merge the React site. It shows the old tree, read-only.
+3. Sign in as an admin, press **Tải bản sao JSON** to keep a backup, then **Chuyển dữ liệu** and confirm. The site copies the latest `family/tree` into 280 records, reads them back and compares them, and only then writes `meta/members`. If it stops halfway, visitors still see the old tree and the copy can be run again.
+
+Once `meta/members` exists, the site reads `members` and admins can edit. `family/tree` and `history` stay as they were. Do not edit with the previous site after step 3; those changes would not be copied.
+
+To go back to the old tree, delete `meta/members` in the console. The next copy fails its check if people were added in the meantime, so delete the `members` collection first.
+
+`node scripts/convert-tree.mjs family_tree.json members.json` writes the same records to a file, for checking.
 
 Two points the source does not settle:
 
@@ -33,5 +43,4 @@ Two points the source does not settle:
 
 ## Tests
 
-- `npm test`: data and conversion checks. No install needed.
-- `npm install`, then `npm run test:rules`: security rules on the Firestore emulator. Needs Java 25 or later.
+See [AGENTS.md](../AGENTS.md#commands).

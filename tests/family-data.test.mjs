@@ -1,15 +1,9 @@
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const test = require("node:test");
-const vm = require("node:vm");
+// Checks family_tree.json against the printed PDF.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
 
-const root = path.join(__dirname, "..");
-const data = JSON.parse(fs.readFileSync(path.join(root, "family_tree.json"), "utf8"));
-const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
-const runtime = vm.runInNewContext(`${app}\n;({ familyData, FamilyTreeVisualizer });`, {
-  document: { addEventListener() {} }
-});
+const data = JSON.parse(readFileSync(new URL("../family_tree.json", import.meta.url), "utf8"));
 const entries = [];
 function visit(node, parent = null) {
   entries.push({ node, parent });
@@ -19,10 +13,6 @@ visit(data);
 const source = (generation, box) => `1:${generation}.${String(box).padStart(2, "0")}`;
 const fromBox = (generation, box) => entries.filter(entry =>
   entry.node.generation === generation && entry.node.source === source(generation, box));
-
-test("embedded and standalone data agree", () => {
-  assert.deepEqual(JSON.parse(JSON.stringify(runtime.familyData)), data);
-});
 
 test("all entries have unique IDs, valid lineage, dates, and PDF references", () => {
   assert.equal(entries.length, 231);
@@ -84,21 +74,4 @@ test("ancestor corrections and separate anniversary dates are retained", () => {
   assert.equal(fromBox(3, 6)[0].node.husband.name, "Nguyễn Văn Thìn");
   assert.match(fromBox(4, 9)[0].node.wife.notes, /4-10/);
   assert.match(fromBox(4, 17)[0].node.wife.notes, /26-12/);
-});
-
-test("relationship names and female seniority use the recorded bloodline", () => {
-  const visualizer = Object.create(runtime.FamilyTreeVisualizer.prototype);
-  visualizer.nodesMap = {};
-  visualizer.buildMap(data);
-  const hierarchy = node => ({ data: node, children: (node.children || []).map(hierarchy) });
-  const tree = hierarchy(data);
-  const descendants = node => [node, ...node.children.flatMap(descendants)];
-  tree.descendants = () => descendants(tree);
-  visualizer.rootNode = tree;
-  const woman = fromBox(4, 29)[0].node;
-  const nephew = fromBox(5, 21)[0].node;
-  const relationship = visualizer.getRelationship(woman.id, nephew.id);
-  assert.equal(relationship.nameA, "Nguyễn Thị Tính");
-  assert.equal(relationship.rel, "Cô");
-  assert.equal(visualizer.getLineagePath("gen4_trum_cach")[2].id, "gen3_nguyen_thi_luong");
 });

@@ -1,4 +1,4 @@
-name: Deploy static content to Pages
+name: Deploy site to Pages
 
 on:
   push:
@@ -23,35 +23,37 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Write Firebase config from secrets
-        env:
-          APIKEY: ${{ secrets.APIKEY }}
-          AUTHDOMAIN: ${{ secrets.AUTHDOMAIN }}
-          PROJECTID: ${{ secrets.PROJECTID }}
-          STORAGEBUCKET: ${{ secrets.STORAGEBUCKET }}
-          MESSAGINGSENDERID: ${{ secrets.MESSAGINGSENDERID }}
-          APPID: ${{ secrets.APPID }}
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install and test
         run: |
-          node -e '
-            const e = process.env;
-            const c = { apiKey: e.APIKEY, authDomain: e.AUTHDOMAIN, projectId: e.PROJECTID,
-              storageBucket: e.STORAGEBUCKET, messagingSenderId: e.MESSAGINGSENDERID, appId: e.APPID };
-            const missing = Object.keys(c).filter((k) => !c[k] || !c[k].trim());
-            let out = "window.GIAPHA_FIREBASE_CONFIG = null;\n";
-            if (missing.length) {
-              console.log("::warning::Firebase secrets missing (" + missing.join(", ") + "); the site will show the embedded data read-only.");
-            } else {
-              for (const k in c) c[k] = c[k].trim();
-              out = "window.GIAPHA_FIREBASE_CONFIG = " + JSON.stringify(c) + ";\n";
-            }
-            require("fs").writeFileSync("firebase-config.js", out);
-          '
+          npm ci
+          npm test
+      - name: Build
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.APIKEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.AUTHDOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.PROJECTID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.STORAGEBUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.MESSAGINGSENDERID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.APPID }}
+        run: |
+          for name in API_KEY AUTH_DOMAIN PROJECT_ID STORAGE_BUCKET MESSAGING_SENDER_ID APP_ID; do
+            key="VITE_FIREBASE_$name"
+            if [ -z "${!key}" ]; then
+              echo "::warning::$key is empty; the site will show the bundled data read-only."
+            fi
+          done
+          npm run build
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: '.'
+          path: dist
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

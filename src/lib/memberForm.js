@@ -1,0 +1,92 @@
+// Turns the edit form into a member record, with checks and a list of changes.
+const FIELDS = [
+  ["name", "Họ tên"], ["gender", "Giới tính"], ["alias", "Hiệu"], ["death", "Ngày giỗ"],
+  ["otherParentId", "Cha hoặc mẹ còn lại"], ["adopted", "Con nuôi"], ["notes", "Ghi chú"]
+];
+const LIMITS = { name: 200, alias: 200, notes: 5000 }; // Same limits as firestore.rules.
+
+export const EMPTY_FORM = {
+  name: "", gender: "male", alias: "", deathDay: "", deathMonth: "", otherParentId: "", adopted: false, notes: ""
+};
+
+export function formFromMember(member) {
+  return {
+    name: member.name,
+    gender: member.gender,
+    alias: member.alias || "",
+    deathDay: String(member.deathDay || ""),
+    deathMonth: String(member.deathMonth || ""),
+    otherParentId: member.otherParentId || "",
+    adopted: member.adopted,
+    notes: member.notes || ""
+  };
+}
+
+// A new child gets the only spouse as other parent; a new spouse gets the other gender.
+export function formForNew(mode, relative, family) {
+  if (mode === "spouse") return { ...EMPTY_FORM, gender: relative.gender === "male" ? "female" : "male" };
+  const partners = family.spousesOf(relative.id);
+  return { ...EMPTY_FORM, otherParentId: partners.length === 1 ? partners[0].id : "" };
+}
+
+export function validateForm(form) {
+  if (!form.name.trim()) return "Cần nhập họ tên.";
+  if (!form.deathDay !== !form.deathMonth) return "Ngày giỗ cần cả ngày và tháng.";
+  for (const [key, limit] of Object.entries(LIMITS)) {
+    if (form[key].trim().length > limit) return `${FIELDS.find(field => field[0] === key)[1]} dài quá ${limit} ký tự.`;
+  }
+  return "";
+}
+
+function display(form, key, family) {
+  if (key === "gender") return form.gender === "male" ? "Nam" : "Nữ";
+  if (key === "death") return form.deathDay || form.deathMonth ? `${form.deathDay} tháng ${form.deathMonth} âm lịch` : "";
+  if (key === "otherParentId") return family.get(form.otherParentId)?.name || "";
+  if (key === "adopted") return form.adopted ? "Có" : "";
+  return form[key].trim();
+}
+
+// `before` is null for a new person.
+export function listChanges(before, after, family) {
+  return FIELDS
+    .map(([key, label]) => ({
+      key, label,
+      from: before ? display(before, key, family) : "",
+      to: display(after, key, family),
+      changed: key === "otherParentId" && before
+        ? before.otherParentId !== after.otherParentId
+        : (before ? display(before, key, family) : "") !== display(after, key, family)
+    }))
+    .filter(change => change.changed)
+    .map(({ key, label, from, to }) => ({ key, label, from: before ? from || "trống" : "", to: to || "trống" }));
+}
+
+// Optional fields are left out when empty, as firestore.rules expects.
+export function recordFromForm(form, place) {
+  const record = {
+    name: form.name.trim(),
+    gender: form.gender,
+    parentId: place.parentId,
+    otherParentId: form.otherParentId || null,
+    spouseOf: place.spouseOf,
+    order: place.order,
+    adopted: form.adopted
+  };
+  if (form.alias.trim()) record.alias = form.alias.trim();
+  if (form.notes.trim()) record.notes = form.notes.trim();
+  if (form.deathDay) {
+    record.deathDay = Number(form.deathDay);
+    record.deathMonth = Number(form.deathMonth);
+  }
+  if (place.source) record.source = place.source;
+  return record;
+}
+
+export function placeForNew(mode, relative, family) {
+  const siblings = mode === "child" ? family.childrenOf(relative.id) : family.spousesOf(relative.id);
+  return {
+    parentId: mode === "child" ? relative.id : null,
+    spouseOf: mode === "spouse" ? relative.id : null,
+    order: Math.max(0, ...siblings.map(sibling => sibling.order)) + 1
+  };
+}

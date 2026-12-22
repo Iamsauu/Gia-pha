@@ -4,7 +4,7 @@ import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc } from "firebase/firestore";
-import { convertTree } from "../scripts/convert-tree.mjs";
+import { convertTree } from "../src/lib/convertTree.js";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 let env, admin, visitor, stranger, unverified;
@@ -85,6 +85,17 @@ test("links are fixed after creation and the ancestor cannot be deleted", async 
   await assertFails(save(admin, "child", person({ parentId: "wife" })));
   await assertFails(save(admin, "child", spouse("root_ancestor")));
   await assertFails(remove(admin, "root_ancestor"));
+});
+
+test("the loaded mark is written once, by an admin, with the server time", async () => {
+  const mark = db => doc(db, "meta", "members");
+  await assertSucceeds(getDoc(mark(visitor)));
+  await assertFails(setDoc(mark(stranger), { loadedAt: serverTimestamp() }));
+  await assertFails(setDoc(mark(admin), { loadedAt: new Date(0) }));
+  await assertFails(setDoc(mark(admin), { loadedAt: serverTimestamp(), extra: 1 }));
+  await assertSucceeds(setDoc(mark(admin), { loadedAt: serverTimestamp() }));
+  await assertFails(setDoc(mark(admin), { loadedAt: serverTimestamp() }));
+  await assertFails(deleteDoc(mark(admin)));
 });
 
 test("admins cannot be listed or added from the site", async () => {

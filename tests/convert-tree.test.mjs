@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { convertTree } from "../scripts/convert-tree.mjs";
+import { convertTree } from "../src/lib/convertTree.js";
 
 const tree = JSON.parse(readFileSync(new URL("../family_tree.json", import.meta.url), "utf8"));
 const members = convertTree(tree);
