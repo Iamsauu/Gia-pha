@@ -1,14 +1,15 @@
-import { calendarLink, formatSolar, nextAnniversary } from "../lib/lunar.js";
+import { calendarLink, formatLunar, formatSolar, nextAnniversary } from "../lib/lunar.js";
 import { spouseWord } from "../lib/family.js";
 import { yearsText } from "../lib/nodeLines.js";
 import { Icon } from "./Icon.jsx";
 import { place } from "./PhoneTree.jsx";
 
-const lunarDate = person => `${person.deathDay} tháng ${person.deathMonth} âm lịch`;
-
-export function PersonPanel({ family, person, editing, onSelect, onTask, onSetRoot, onCompare }) {
+export function PersonPanel({ family, person, editing, onSelect, onTask, onSetRoot, onCompare, onShare }) {
   const spouses = family.spousesOf(person.id);
   const word = spouseWord(person);
+  const parent = family.get(person.parentId);
+  const otherParent = family.get(person.otherParentId);
+  const siblings = parent ? family.siblingsOf(person) : [];
   return (
     <>
       <h2>{person.name}</h2>
@@ -16,8 +17,12 @@ export function PersonPanel({ family, person, editing, onSelect, onTask, onSetRo
       {person.alias && <p>{person.alias}</p>}
       {yearsText(person) && <p className="years">{yearsText(person)}</p>}
       {person.adopted && <p>Con nuôi</p>}
-      {onSetRoot && <button className="button set-root" onClick={onSetRoot}>Xem cây từ người này</button>}
+      <div className="actions panel-actions">
+        {onSetRoot && <button className="button" onClick={onSetRoot}>Xem cây từ người này</button>}
+        <button className="button" onClick={onShare}>Chia sẻ</button>
+      </div>
       {person.deathDay && <Anniversary person={person} />}
+      {person.burialPlace && <BurialPlace place={person.burialPlace} />}
       {person.notes && <p className="notes">{person.notes}</p>}
 
       <h3>{word === "vợ" ? "Vợ" : "Chồng"}</h3>
@@ -51,6 +56,24 @@ export function PersonPanel({ family, person, editing, onSelect, onTask, onSetRo
         </div>
       ))}
 
+      {parent && (
+        <>
+          <h3>Cha mẹ</h3>
+          <div className="chips">
+            <button onClick={() => onSelect(parent.id)}>{parent.name}</button>
+            {otherParent && <span>{otherParent.name}</span>}
+          </div>
+        </>
+      )}
+      {siblings.length > 0 && (
+        <>
+          <h3>{siblings.length} anh chị em</h3>
+          <div className="chips">
+            {siblings.map(sibling => <button key={sibling.id} onClick={() => onSelect(sibling.id)}>{sibling.name}</button>)}
+          </div>
+        </>
+      )}
+
       <button className="button strong wide" onClick={onCompare}>So vai vế với người khác</button>
       {person.source && <p className="source">Nguồn: bản PDF, ô {person.source}</p>}
     </>
@@ -58,8 +81,15 @@ export function PersonPanel({ family, person, editing, onSelect, onTask, onSetRo
 }
 
 function spouseInfo(spouse) {
-  return [spouse.alias, yearsText(spouse), spouse.deathDay && `giỗ ${lunarDate(spouse)}`, spouse.notes].filter(Boolean).join(" · ")
+  return [spouse.alias, yearsText(spouse), spouse.deathDay && `giỗ ${formatLunar(spouse)}`, spouse.burialPlace && `an táng tại ${spouse.burialPlace}`, spouse.notes].filter(Boolean).join(" · ")
     || "Chưa có thêm thông tin";
+}
+
+function BurialPlace({ place: where }) {
+  const map = `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: where })}`;
+  return (
+    <p className="notes">An táng tại {where}. <a href={map} target="_blank" rel="noopener noreferrer">Xem bản đồ</a></p>
+  );
 }
 
 function Anniversary({ person }) {
@@ -67,7 +97,7 @@ function Anniversary({ person }) {
   return (
     <div className="card">
       <p>Ngày giỗ</p>
-      <p className="card-main">{lunarDate(person)}</p>
+      <p className="card-main">{formatLunar(person)}</p>
       <div className="card-row">
         <span>Dương lịch: {formatSolar(date)}</span>
         <a href={calendarLink(person.name, date)} target="_blank" rel="noopener noreferrer">Thêm vào lịch</a>

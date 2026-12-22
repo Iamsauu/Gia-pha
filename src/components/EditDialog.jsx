@@ -110,6 +110,9 @@ export function EditDialog({ family, mode, person, store, onClose, onDone }) {
             <label className="check"><input type="checkbox" name="adopted" checked={form.adopted} onChange={change} />Con nuôi</label>
           </>
         )}
+        <label className="field">Nơi an táng
+          <input name="burialPlace" value={form.burialPlace} onChange={change} autoComplete="off" />
+        </label>
         <label className="field">Ghi chú
           <textarea name="notes" rows="2" value={form.notes} onChange={change} />
         </label>

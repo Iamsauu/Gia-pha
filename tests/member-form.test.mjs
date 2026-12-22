@@ -6,7 +6,7 @@ import { formFromMember, formForNew, listChanges, placeForNew, recordFromForm, v
 const father = { id: "root_ancestor", name: "Cha", gender: "male", parentId: null, otherParentId: null, spouseOf: null, order: 1, adopted: false };
 const mother = { ...father, id: "mother", name: "Mẹ", gender: "female", spouseOf: "root_ancestor" };
 const child = { ...father, id: "child", name: "Con", parentId: "root_ancestor", otherParentId: "mother", order: 3,
-  alias: "Hiệu A", birthYear: 1890, deathYear: 1960, deathDay: 14, deathMonth: 5, notes: "x", source: "1:2.02" };
+  alias: "Hiệu A", birthYear: 1890, deathYear: 1960, burialPlace: "Nghĩa trang A", deathDay: 14, deathMonth: 5, notes: "x", source: "1:2.02" };
 const family = createFamily([father, mother, child]);
 
 test("an unchanged form gives back the same record and no changes", () => {

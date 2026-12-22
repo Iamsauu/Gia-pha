@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDatabase } from "./data/useDatabase.js";
 import { useGuest, useIsPhone, useSettings } from "./hooks.js";
 import { createFamily, ROOT_ID } from "./lib/family.js";
+import { Anniversaries } from "./components/Anniversaries.jsx";
 import { AdminBar } from "./components/AdminBar.jsx";
 import { ComparePanel } from "./components/ComparePanel.jsx";
 import { DeleteDialog } from "./components/DeleteDialog.jsx";
@@ -16,6 +17,9 @@ import { PhoneTree } from "./components/PhoneTree.jsx";
 import { SettingsDialog } from "./components/SettingsDialog.jsx";
 import { Tree } from "./components/Tree.jsx";
 
+// The address ends in the selected person's ID, so it can be shared.
+const personInAddress = () => location.hash.slice(1) || ROOT_ID;
+
 export function App() {
   const database = useDatabase();
   const { members, canEdit, store } = database;
@@ -23,9 +27,9 @@ export function App() {
   const phone = useIsPhone();
   const [settings, changeSetting] = useSettings();
   const [guest, browseAsGuest] = useGuest();
-  const [selectedId, setSelectedId] = useState(ROOT_ID);
+  const [selectedId, setSelectedId] = useState(personInAddress);
   const [rootId, setRootId] = useState(ROOT_ID); // Whom the tree starts from.
-  const [view, setView] = useState("tree"); // "tree" or "all"
+  const [view, setView] = useState("tree"); // "tree", "all" or "days"
   const [panel, setPanel] = useState("person"); // "person" or "compare"
   const [sheetOpen, setSheetOpen] = useState(false); // On phones the panel replaces the tree.
   const [task, setTask] = useState(null); // { type: "edit" | "child" | "spouse" | "delete", id }
@@ -39,20 +43,42 @@ export function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const select = useCallback(id => {
+  const select = useCallback((id, { remember = true } = {}) => {
     setSelectedId(id);
+    if (remember && id !== personInAddress()) history.pushState(null, "", `#${id}`);
     // Someone outside the shown part brings the whole tree back. A person who
     // was just added may not have arrived yet; they are always inside.
-    if (family.get(id) && !family.isWithin(id, rootId)) setRootId(ROOT_ID);
+    if (family?.get(id) && !family.isWithin(id, rootId)) setRootId(ROOT_ID);
     setView("tree");
     setPanel("person");
     setSheetOpen(false);
   }, [family, rootId]);
 
+  // The browser's back and forward buttons, or an edited address.
+  useEffect(() => {
+    const follow = () => select(personInAddress(), { remember: false });
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
+  }, [select]);
+
   async function signOut() {
     await store.signOut();
     browseAsGuest(false);
     setTask(null);
+  }
+
+  // Phones open their own share sheet; elsewhere the address is copied.
+  async function share(person) {
+    const url = `${location.origin}${location.pathname}#${person.id}`;
+    try {
+      if (phone && navigator.share) await navigator.share({ title: `${person.name}, gia phả họ Nguyễn Văn`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setToast("Đã chép liên kết.");
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") setToast("Không chia sẻ được. Hãy chép địa chỉ trên trình duyệt.");
+    }
   }
 
   // Without a database there is nothing to sign in to.
@@ -75,7 +101,8 @@ export function App() {
   }
 
   // The selected person may have been deleted here or by another admin.
-  const person = family.get(selectedId) || family.get(ROOT_ID);
+  const found = family.get(selectedId);
+  const person = family.get(found?.spouseOf) || found || family.get(ROOT_ID);
   const root = family.isWithin(person.id, rootId) ? family.get(rootId) : family.get(ROOT_ID);
   const showTree = view === "tree";
   const showPanel = showTree && (!phone || sheetOpen);
@@ -106,6 +133,7 @@ export function App() {
             onDetails={() => setSheetOpen(true)} />
         )}
         {view === "all" && <Overview family={family} onSelect={select} />}
+        {view === "days" && <Anniversaries family={family} onSelect={select} />}
         {showPanel && (
           <aside className="panel" aria-label="Thông tin">
             {phone && (
@@ -118,7 +146,7 @@ export function App() {
               : <PersonPanel family={family} person={person} editing={canEdit} onSelect={select} onTask={setTask}
                   onSetRoot={person.id === root.id || !family.childrenOf(person.id).length ? null
                     : () => { setRootId(person.id); setSheetOpen(false); }}
-                  onCompare={() => setPanel("compare")} />}
+                  onCompare={() => setPanel("compare")} onShare={() => share(person)} />}
           </aside>
         )}
       </main>

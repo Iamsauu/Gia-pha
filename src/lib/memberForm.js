@@ -2,12 +2,12 @@
 const FIELDS = [
   ["name", "Họ tên"], ["gender", "Giới tính"], ["alias", "Tên tự, hiệu"],
   ["birthYear", "Năm sinh"], ["deathYear", "Năm mất"], ["death", "Ngày giỗ"],
-  ["otherParentId", "Cha hoặc mẹ còn lại"], ["adopted", "Con nuôi"], ["notes", "Ghi chú"]
+  ["otherParentId", "Cha hoặc mẹ còn lại"], ["adopted", "Con nuôi"], ["burialPlace", "Nơi an táng"], ["notes", "Ghi chú"]
 ];
-const LIMITS = { name: 200, alias: 200, notes: 5000 }; // Same limits as firestore.rules.
+const LIMITS = { name: 200, alias: 200, burialPlace: 300, notes: 5000 }; // Same limits as firestore.rules.
 
 export const EMPTY_FORM = {
-  name: "", gender: "male", alias: "", birthYear: "", deathYear: "", deathDay: "", deathMonth: "", otherParentId: "", adopted: false, notes: ""
+  name: "", gender: "male", alias: "", birthYear: "", deathYear: "", deathDay: "", deathMonth: "", otherParentId: "", adopted: false, burialPlace: "", notes: ""
 };
 
 export function formFromMember(member) {
@@ -21,6 +21,7 @@ export function formFromMember(member) {
     deathMonth: String(member.deathMonth || ""),
     otherParentId: member.otherParentId || "",
     adopted: member.adopted,
+    burialPlace: member.burialPlace || "",
     notes: member.notes || ""
   };
 }
@@ -85,6 +86,7 @@ export function recordFromForm(form, place) {
     adopted: form.adopted
   };
   if (form.alias.trim()) record.alias = form.alias.trim();
+  if (form.burialPlace.trim()) record.burialPlace = form.burialPlace.trim();
   if (form.notes.trim()) record.notes = form.notes.trim();
   if (form.birthYear.trim()) record.birthYear = Number(form.birthYear);
   if (form.deathYear.trim()) record.deathYear = Number(form.deathYear);

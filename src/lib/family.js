@@ -88,6 +88,11 @@ export function createFamily(members) {
     return groups.filter(group => group.children.length);
   }
 
+  // A person and all their descendants, each followed by their spouses.
+  const withSpouses = id => [get(id), ...spousesOf(id), ...childrenOf(id).flatMap(child => withSpouses(child.id))];
+
+  const siblingsOf = person => childrenOf(person.parentId).filter(child => child.id !== person.id);
+
   // Why a person cannot be deleted; empty when they can.
   function deleteBlockers(person) {
     const kids = childrenOf(person.id).length;
@@ -101,7 +106,7 @@ export function createFamily(members) {
   }
 
   return {
-    members, get, childrenOf, spousesOf, pathTo, generationOf, isWithin, countDescendants, birthPlace,
+    members, get, childrenOf, spousesOf, pathTo, generationOf, isWithin, withSpouses, siblingsOf, countDescendants, birthPlace,
     spouseText, describe, search, childGroups, deleteBlockers,
     generations: Math.max(0, ...members.filter(member => !member.spouseOf).map(member => generationOf(member.id)))
   };

@@ -14,6 +14,7 @@ The site stores one Firestore document per person in `members`, including spouse
 | `order` | whole number from 1 | Place among siblings, or first / second wife |
 | `deathDay`, `deathMonth` | whole numbers, optional | Lunar anniversary; both or neither |
 | `adopted` | true / false | |
+| `burialPlace` | text, optional | Nơi an táng: an address, or coordinates for the map link |
 | `notes`, `source` | text, optional | `source` is the PDF box, see [genealogy-data.md](genealogy-data.md) |
 | `updatedAt` | server time | |
 

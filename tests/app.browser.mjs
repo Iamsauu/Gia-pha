@@ -70,8 +70,13 @@ const button = (page, name, exact = true) => page.getByRole("button", { name, ex
 const dialog = page => page.getByRole("dialog");
 const toast = (page, text) => page.locator(".toast", { hasText: text }).waitFor();
 const fitsWidth = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+// On phones these buttons are in a menu.
+async function press(page, name) {
+  if (page.viewportSize().width < 760) await button(page, "Menu").click();
+  await button(page, name).click();
+}
 async function exportFile(page, scope, format, extras = []) {
-  await button(page, "Xuất").click();
+  await press(page, "Xuất");
   await page.getByRole("radio", { name: scope }).check();
   await page.getByRole("radio", { name: format }).check();
   for (const extra of extras) await page.getByLabel(extra).check();
@@ -171,6 +176,47 @@ try {
     }
   });
 
+  await step("export a table and a GEDCOM file", async () => {
+    const table = await exportFile(page, "Toàn bộ cây, 232 người", "CSV, bảng để mở bằng Excel");
+    assert.equal(table.name, "gia-pha-toan-bo.csv");
+    assert.equal(table.data.toString().trim().split("\r\n").length, 281);
+    const branch = await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "GEDCOM, cho phần mềm gia phả khác");
+    assert.equal(branch.name, "gia-pha-nguyen-van-trang.ged");
+    assert.equal(branch.data.toString().match(/ INDI/g).length, 17);
+    if (shots) await exportFile(page, "Toàn bộ cây, 232 người", "GEDCOM, cho phần mềm gia phả khác");
+  });
+
+  await step("parents and siblings lead on, and the address follows with back and forward", async () => {
+    await page.locator(".panel .chips button", { hasText: "Nguyễn Văn Sự" }).click();
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Sự" }).waitFor();
+    await page.goBack();
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+    const address = page.url();
+    await page.locator(".tile").first().click();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto(address);
+    await page.reload();
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+    await button(page, "Chia sẻ").click();
+    await toast(page, "Đã chép liên kết.");
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), address.replace("?emulator", ""));
+  });
+
+  await step("the calendar of anniversaries filters, downloads and opens a person", async () => {
+    await button(page, "Lịch giỗ").click();
+    assert.equal(await page.locator(".anniversaries li").count(), 62);
+    await shot(page, "days");
+    const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Tải vào lịch điện thoại").click()]);
+    assert.equal(file.suggestedFilename(), "lich-gio.ics");
+    if (shots) await file.saveAs(`${shots}/lich-gio.ics`);
+    await page.locator(".filters button", { hasText: "Nguyễn Văn Ngọ" }).click();
+    assert.ok(await page.locator(".anniversaries li").count() < 62);
+    await button(page, "Lịch giỗ").click();
+    await page.locator(".filters button").first().click();
+    await page.locator(".anniversaries li button", { hasText: "Phùng Thị Đặc" }).click();
+    await page.locator(".panel h2", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+  });
+
   await step("compare two people", async () => {
     await button(page, "So vai vế với người khác").click();
     await page.getByRole("combobox").selectOption("gen5_nguyen_van_ho");
@@ -183,6 +229,9 @@ try {
     await button(page, "Toàn bộ").click();
     assert.equal(await page.locator(".overview :is(h2, h3, h4, .overview-names) button").count(), 231);
     await shot(page, "overview");
+    await page.getByText("Thống kê").click();
+    await page.getByText("Đã có ngày giỗ").waitFor();
+    await shot(page, "statistics");
     await page.locator(".filters button").nth(2).click();
     assert.equal(await page.locator(".overview h2").count(), 1);
     await page.locator(".overview h3 button").first().click();
@@ -276,11 +325,13 @@ try {
     await button(page, "Xem lại").click();
     await page.getByText("Năm mất phải sau năm sinh.").waitFor();
     await page.getByLabel("Năm mất").fill("1960");
+    await page.getByLabel("Nơi an táng").fill("Nghĩa trang Thử");
     await button(page, "Xem lại").click();
     await button(page, "Xác nhận lưu").click();
     await page.locator(".panel").getByText("Hiệu Thử").waitFor();
     assert.equal((await readMember(newId)).alias, "Hiệu Thử");
     assert.equal((await readMember(newId)).birthYear, 1890);
+    await page.locator(".panel").getByText("An táng tại Nghĩa trang Thử.").waitFor();
     await button(page, "Cài đặt").click();
     await page.getByLabel("Năm sinh, năm mất").check();
     await page.getByLabel("Tên tự, hiệu").check();
@@ -354,10 +405,10 @@ try {
     await page.locator(".child").first().click();
     assert.equal(await page.locator(".ancestor").count(), 2);
     assert.equal(await page.getByText("Thêm con").count(), 0);
-    await button(page, "Đăng nhập").click();
+    await press(page, "Đăng nhập");
     await signIn(page, "quantri", "mat-khau-1");
     await button(page, "Thêm con").waitFor();
-    await button(page, "Cài đặt").click();
+    await press(page, "Cài đặt");
     await page.getByLabel("Tên tự, hiệu").check();
     await button(page, "Đóng").click();
     await page.locator(".child", { hasText: "Trùm Cách" }).waitFor();
@@ -384,6 +435,12 @@ try {
     await exportFile(page, "Nhánh Nguyễn Thị Lượng, 26 người", "PDF, để in");
     await button(page, "Về cây").click();
     await page.locator(".current").waitFor();
+    await button(page, "Lịch giỗ").click();
+    assert.ok(await fitsWidth(page));
+    await shot(page, "phone-days");
+    await button(page, "Menu").click();
+    await shot(page, "phone-menu");
+    await button(page, "Menu").click();
     await button(page, "Toàn bộ").click();
     assert.ok(await fitsWidth(page));
     await shot(page, "phone-overview");

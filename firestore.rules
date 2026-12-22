@@ -28,12 +28,13 @@ service cloud.firestore {
       let member = request.resource.data;
       return member.keys().hasAll(["name", "gender", "parentId", "otherParentId", "spouseOf", "order", "adopted", "updatedAt"])
         && member.keys().hasOnly(["name", "gender", "alias", "birthYear", "deathYear", "parentId", "otherParentId", "spouseOf", "order",
-          "deathDay", "deathMonth", "adopted", "notes", "source", "updatedAt"])
+          "deathDay", "deathMonth", "adopted", "burialPlace", "notes", "source", "updatedAt"])
         && member.name is string && member.name.trim().size() > 0 && member.name.size() <= 200
         && member.gender in ["male", "female"]
         && member.order is int && member.order >= 1
         && member.adopted is bool
         && isOptionalText(member, "alias", 200)
+        && isOptionalText(member, "burialPlace", 300)
         && isOptionalText(member, "notes", 5000)
         && isOptionalText(member, "source", 100)
         && hasValidYears(member)

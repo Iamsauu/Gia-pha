@@ -2,7 +2,9 @@ import { useRef, useState } from "react";
 import { ROOT_ID } from "../lib/family.js";
 import { Waves } from "./Waves.jsx";
 
+// On phones the last three buttons sit in a menu.
 export function Header({ family, view, admin, canSignIn, onView, onSelect, onSettings, onExport, onSignIn, onSignOut }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
     <header className="header">
       <div className="header-bar">
@@ -13,9 +15,11 @@ export function Header({ family, view, admin, canSignIn, onView, onSelect, onSet
         <nav className="tabs" aria-label="Cách xem">
           <button aria-pressed={view === "tree"} onClick={() => onView("tree")}>Cây</button>
           <button aria-pressed={view === "all"} onClick={() => onView("all")}>Toàn bộ</button>
+          <button aria-pressed={view === "days"} onClick={() => onView("days")}>Lịch giỗ</button>
         </nav>
         <Search family={family} onSelect={onSelect} />
-        <div className="header-actions">
+        <button className="header-button menu-button" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
+        <div className={menuOpen ? "header-actions open" : "header-actions"} onClick={() => setMenuOpen(false)}>
           {family && <button className="header-button" onClick={onExport}>Xuất</button>}
           {family && <button className="header-button" onClick={onSettings}>Cài đặt</button>}
           {canSignIn && (admin

@@ -35,8 +35,11 @@ export async function exportTree(family, rootId, format, options) {
   const type = format === "pdf" ? "image/jpeg" : "image/png";
   const { blob, pixels } = await paint(size, type, target => draw(target, { tree, heading, legend, size, colors: lightColors() }));
   const file = format === "pdf" ? buildPdf(new Uint8Array(await blob.arrayBuffer()), pixels, size) : blob;
-  const who = rootId === ROOT_ID ? "toan-bo" : normalize(family.get(rootId).name).replace(/[^a-z0-9]+/g, "-");
-  saveFile(file, `gia-pha-${who}.${format}`);
+  saveFile(file, `${fileName(family, rootId)}.${format}`);
+}
+
+export function fileName(family, rootId) {
+  return `gia-pha-${rootId === ROOT_ID ? "toan-bo" : normalize(family.get(rootId).name).replace(/[^a-z0-9]+/g, "-")}`;
 }
 
 const legendSpace = legend => (legend.length > 1 ? 40 : 0);

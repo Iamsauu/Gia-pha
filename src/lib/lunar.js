@@ -74,10 +74,12 @@ function lunarMonth(month, year) {
   return { firstDay, length: newMoonDay(k + offset + 1) - firstDay };
 }
 
+export const dayNumberOf = date => toDayNumber(date.getDate(), date.getMonth() + 1, date.getFullYear());
+
 // The next solar date, today included, of a yearly lunar anniversary.
 // In a 29-day month the 30th is kept on the 29th.
 export function nextAnniversary(day, month, today = new Date()) {
-  const now = toDayNumber(today.getDate(), today.getMonth() + 1, today.getFullYear());
+  const now = dayNumberOf(today);
   for (let year = today.getFullYear() - 1; ; year++) {
     const { firstDay, length } = lunarMonth(month, year);
     const dayNumber = firstDay + Math.min(day, length) - 1;
@@ -90,6 +92,8 @@ const pad = number => String(number).padStart(2, "0");
 export function formatSolar({ day, month, year }) {
   return `${pad(day)}/${pad(month)}/${year}`;
 }
+
+export const formatLunar = person => `${person.deathDay} tháng ${person.deathMonth} âm lịch`;
 
 export function calendarLink(name, date) {
   const compact = ({ day, month, year }) => `${year}${pad(month)}${pad(day)}`;

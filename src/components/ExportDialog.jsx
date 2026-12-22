@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { exportTree } from "../export/exportTree.js";
+import { buildCsv, buildGedcom } from "../export/dataFiles.js";
+import { exportTree, fileName } from "../export/exportTree.js";
 import { ROOT_ID } from "../lib/family.js";
+import { saveFile } from "../lib/saveFile.js";
 import { Dialog } from "./Dialog.jsx";
 import { TileOptions } from "./TileOptions.jsx";
 
@@ -11,6 +13,7 @@ export function ExportDialog({ family, person, settings, onClose, onDone }) {
   const [scope, setScope] = useState("all");
   const [format, setFormat] = useState("pdf");
   const [options, setOptions] = useState(settings); // Starts as on screen; changes stay in this export.
+  const isPicture = format === "pdf" || format === "png";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -19,7 +22,12 @@ export function ExportDialog({ family, person, settings, onClose, onDone }) {
     setBusy(true);
     setError("");
     try {
-      await exportTree(family, scope === "all" ? ROOT_ID : person.id, format, options);
+      const rootId = scope === "all" ? ROOT_ID : person.id;
+      if (isPicture) await exportTree(family, rootId, format, options);
+      else {
+        const [build, ending, type] = format === "csv" ? [buildCsv, "csv", "text/csv"] : [buildGedcom, "ged", "text/plain"];
+        saveFile(new Blob([build(family, family.withSpouses(rootId))], { type }), `${fileName(family, rootId)}.${ending}`);
+      }
       onDone();
     } catch (problem) {
       console.error(problem);
@@ -35,7 +43,7 @@ export function ExportDialog({ family, person, settings, onClose, onDone }) {
   );
 
   return (
-    <Dialog title="Xuất cây gia phả" lead="Tất cả mọi người nằm trên một trang." busy={busy} onClose={onClose}>
+    <Dialog title="Xuất cây gia phả" busy={busy} onClose={onClose}>
       <form onSubmit={save}>
         <fieldset className="choices" disabled={busy}>
           <legend>Phạm vi</legend>
@@ -48,9 +56,13 @@ export function ExportDialog({ family, person, settings, onClose, onDone }) {
           <legend>Định dạng</legend>
           {choice("format", "pdf", format, setFormat, "PDF, để in")}
           {choice("format", "png", format, setFormat, "PNG, ảnh để gửi")}
+          {choice("format", "csv", format, setFormat, "CSV, bảng để mở bằng Excel")}
+          {choice("format", "gedcom", format, setFormat, "GEDCOM, cho phần mềm gia phả khác")}
         </fieldset>
-        <TileOptions family={family} options={options} disabled={busy}
-          onChange={(key, value) => setOptions({ ...options, [key]: value })} />
+        {isPicture && (
+          <TileOptions family={family} options={options} disabled={busy}
+            onChange={(key, value) => setOptions({ ...options, [key]: value })} />
+        )}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="dialog-actions">
           <button className="button" type="button" disabled={busy} onClick={onClose}>Hủy</button>

@@ -23,6 +23,16 @@ Visitors can look at everything without an account. Admins sign in with a userna
 
 **Xuất** in the header saves the whole tree, or the branch of the selected person, as a PDF or a PNG. Visitors can use it too. The same choices for the tiles are in this window; they start as in the settings and count only for that file. Everyone is on one page; the PDF uses the smallest paper on which names stay readable (A4 to A0; the whole tree now needs A2). The PDF holds a picture, so its text cannot be searched or copied.
 
+The same window saves the people as a CSV table for Excel or as GEDCOM 5.5.1 for other genealogy programs. GEDCOM has no Vietnamese lunar dates, so anniversaries go into notes. Neither file can be loaded back into the site; the JSON backup is the complete copy.
+
+## Death anniversaries
+
+**Lịch giỗ** lists the anniversaries of the next twelve months with their solar dates. **Tải vào lịch điện thoại** saves them for five years with reminders 7 days and 1 day before. The file does not update itself, so download it again after changes or when it runs out.
+
+## Links
+
+The address ends in the ID of the selected person, and **Chia sẻ** copies or shares it. The link opens that person for anyone, after the first page.
+
 ## Who is an admin
 
 An admin is a Firebase account whose **User UID** is the ID of a document in the Firestore `admins` collection. Both are made in the Firebase console, never from the site, and `firestore.rules` enforces it. Signing in without that document gives no access.

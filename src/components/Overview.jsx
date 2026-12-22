@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { ROOT_ID } from "../lib/family.js";
+import { BranchFilter } from "./BranchFilter.jsx";
+import { Statistics } from "./Statistics.jsx";
 
 // Everyone at once: a section per branch, generation 3 as headings,
 // generation 4 in bold, later generations listed after their parent.
@@ -14,14 +16,8 @@ export function Overview({ family, onSelect }) {
 
   return (
     <section className="overview" aria-label="Toàn bộ gia phả">
-      <div className="filters">
-        {filters.map(filter => (
-          <button key={filter.id} aria-pressed={filter.id === (shown.length === branches.length ? "" : branchId)}
-            onClick={() => setBranchId(filter.id)}>
-            {filter.name} <span>{filter.count}</span>
-          </button>
-        ))}
-      </div>
+      <Statistics family={family} />
+      <BranchFilter branches={filters} value={shown.length === branches.length ? "" : branchId} onChange={setBranchId} />
       {shown.map(branch => (
         <section key={branch.id}>
           <h2>{name(branch)}</h2>
