@@ -297,6 +297,8 @@ try {
     assert.equal(await search.inputValue(), "");
     await search.fill("nguyen van trang");
     await list.getByRole("checkbox", { name: "Nguyễn Văn Tráng" }).check();
+    await search.fill("nguyen thi don");
+    await list.locator("label", { hasText: "Nguyễn Văn Tráng" }).getByText("vợ Nguyễn Thị Dọn").waitFor(); // Found by his wife.
     await search.fill("cai con");
     await list.getByRole("checkbox", { name: "Cai Cỏn" }).check();
     await page.getByText("Đã chọn 2 nhánh, 34 người.").waitFor();

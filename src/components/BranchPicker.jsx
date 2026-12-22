@@ -5,7 +5,10 @@ import { ROOT_ID } from "../lib/family.js";
 // `chosen` holds what was ticked, `branches` leaves out those inside another one.
 export function BranchPicker({ family, chosen, branches, onChange }) {
   const [query, setQuery] = useState("");
-  const found = query.trim() ? [...new Set(family.search(query).map(result => result.treeId))].map(family.get) : family.byGeneration;
+  const results = query.trim() ? family.search(query) : null;
+  const found = results ? [...new Set(results.map(result => result.treeId))].map(family.get) : family.byGeneration;
+  // Someone found by the name of their wife or husband shows that name too.
+  const reason = ({ id }) => (results && !results.some(result => result.id === id) ? ` · ${family.spouseText(family.get(id))}` : "");
   const people = found.filter(person => person.id !== ROOT_ID);
   const covered = id => !branches.includes(id) && branches.find(branch => family.isWithin(id, branch));
   const remove = id => onChange(chosen.filter(other => other !== id));
@@ -34,9 +37,12 @@ export function BranchPicker({ family, chosen, branches, onChange }) {
                 onChange={() => toggle(person.id)} />
               <span>
                 {person.name}
-                <small>{within
-                  ? `Đã có trong nhánh ${family.get(within).name}`
-                  : `${family.describe(person)} · ${family.countDescendants(person.id) + 1} người`}</small>
+                <small>
+                  {within
+                    ? `Đã có trong nhánh ${family.get(within).name}`
+                    : `${family.describe(person)} · ${family.countDescendants(person.id) + 1} người`}
+                  {reason(person)}
+                </small>
               </span>
             </label>
           );
