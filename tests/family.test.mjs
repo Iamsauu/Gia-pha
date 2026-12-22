@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { convertTree } from "../src/lib/convertTree.js";
 import { nodeLines } from "../src/lib/nodeLines.js";
-import { createFamily, findRelation, layoutBranch, ROOT_ID, TILE } from "../src/lib/family.js";
+import { createFamily, findRelation, ROOT_ID } from "../src/lib/family.js";
+import { layoutTree, TILE } from "../src/lib/treeLayout.js";
 
 const members = convertTree(JSON.parse(readFileSync(new URL("../family_tree.json", import.meta.url), "utf8")));
 const family = createFamily(members);
@@ -100,9 +101,9 @@ test("children are grouped by mother when there are several", () => {
 });
 
 test("the tree can start from anyone and keeps the real generation numbers", () => {
-  const { columns, nodes } = layoutBranch(small, "an11", { rootId: "an" });
-  assert.deepEqual(columns.map(column => column.generation), [2, 3, 4, 5]);
-  assert.deepEqual(nodes.map(node => node.person.id), ["an", "an1", "an2", "an11", "an111"]);
+  const { heads, nodes } = layoutTree(small, { rootId: "an", selectedId: "an11", isOpen: opened(small, "an11") });
+  assert.deepEqual(heads.map(head => head.generation), [2, 3, 4, 5]);
+  assert.deepEqual(nodes.map(node => node.person.id), ["an", "an1", "an11", "an111", "an2"]);
   assert.ok(small.isWithin("an11", "an") && small.isWithin("an", "an") && !small.isWithin("cuong1", "an"));
 });
 
@@ -115,23 +116,59 @@ test("tiles show only the chosen lines that have something to say", () => {
   assert.deepEqual(nodeLines({ alias: "Hiệu A", birthYear: 1890 }, { showAlias: false, showYears: false }), []);
 });
 
-test("tiles never overlap or leave the canvas, for anyone, with and without editing", () => {
+// The way to someone is open, and any others that are named.
+const opened = (people, id, others = []) => {
+  const ids = new Set([...people.pathTo(id).map(({ id: each }) => each), ...others]);
+  return each => ids.has(each);
+};
+
+function checkTree(people, options) {
+  const { nodes, add, width, height, heads, lines } = layoutTree(people, {
+    ...options, heightOf: person => TILE.height + (person.alias ? TILE.line : 0)
+  });
+  const where = `${options.selectedId} from ${options.rootId}${options.vertical ? ", downwards" : ""}`;
+  const own = TILE.width;
+  const boxes = add ? [...nodes, add] : nodes;
+  assert.equal(nodes.filter(node => node.selected).length, 1, where);
+  assert.deepEqual(heads.map(head => head.generation), heads.map((_, index) => heads[0].generation + index), where);
+  assert.equal(heads.reduce((sum, head) => sum + head.count, 0), nodes.length, where);
+  for (const [index, box] of boxes.entries()) {
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + own <= width && box.y + box.height <= height, where);
+    for (const other of boxes.slice(index + 1)) {
+      assert.ok(box.x + own <= other.x || other.x + own <= box.x || box.y + box.height <= other.y || other.y + other.height <= box.y, where);
+    }
+  }
+  assert.ok(lines.every(line => [line.x, line.y, line.width, line.height].every(Number.isFinite)), where);
+  return { nodes, add };
+}
+
+test("tiles never overlap or leave the canvas, for anyone, in both directions, with and without editing", () => {
   for (const { id } of members.filter(member => !member.spouseOf)) {
-    const roots = family.pathTo(id).map(person => person.id);
-    for (const [editing, rootId] of roots.flatMap(root => [[false, root], [true, root]])) {
-      const { nodes, add, width, height, columns } = layoutBranch(family, id, {
-        editing, rootId, heightOf: person => TILE.height + (person.alias ? TILE.line : 0)
-      });
-      const boxes = add ? [...nodes, { ...add, height: TILE.height }] : nodes;
-      assert.equal(nodes.filter(node => node.selected).length, 1, id);
-      assert.equal(Boolean(add), editing, id);
-      assert.equal(new Set(columns.map(column => column.generation)).size, columns.length, id);
-      for (const [index, box] of boxes.entries()) {
-        assert.ok(box.x >= 0 && box.y >= 0 && box.x + TILE.width <= width && box.y + box.height <= height, id);
-        for (const other of boxes.slice(index + 1)) {
-          assert.ok(box.x !== other.x || box.y + box.height <= other.y || other.y + other.height <= box.y, id);
+    for (const { id: rootId } of family.pathTo(id)) {
+      for (const vertical of [false, true]) {
+        for (const editing of [false, true]) {
+          const { add } = checkTree(family, { rootId, selectedId: id, vertical, editing, isOpen: opened(family, id) });
+          assert.equal(Boolean(add), editing, id);
         }
       }
     }
   }
+});
+
+test("several branches can be open at once, up to the whole tree", () => {
+  const several = opened(small, "an1", ["binh", "cuong"]);
+  for (const vertical of [false, true]) {
+    const { nodes } = checkTree(small, { rootId: ROOT_ID, selectedId: "an1", vertical, isOpen: several });
+    assert.deepEqual(nodes.map(node => node.person.id), [ROOT_ID, "an", "an1", "an11", "an2", "binh", "binh1", "cuong", "cuong1"]);
+    for (const selectedId of [ROOT_ID, find("Nguyễn Văn Tráng").id, find("Cai Cỏn").id]) {
+      const whole = checkTree(family, { rootId: ROOT_ID, selectedId, vertical, editing: true, isOpen: () => true });
+      assert.equal(whole.nodes.length, 232);
+    }
+  }
+});
+
+test("a closed branch hides its people, also when that person is selected", () => {
+  const { nodes, add } = checkTree(small, { rootId: ROOT_ID, selectedId: "an", editing: true, isOpen: id => id === ROOT_ID });
+  assert.deepEqual(nodes.map(node => node.person.id), [ROOT_ID, "an", "binh", "cuong"]);
+  assert.equal(add, null);
 });

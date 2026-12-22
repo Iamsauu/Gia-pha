@@ -20,7 +20,7 @@ export function useGuest() {
 }
 
 // What the settings panel controls, with the names used in the browser's storage.
-const SETTINGS = { showYears: "show-years", showAlias: "show-alias", dark: "dark" };
+const SETTINGS = { vertical: "vertical-tree", showYears: "show-years", showAlias: "show-alias", dark: "dark" };
 
 export function useSettings() {
   const [settings, setSettings] = useState(() =>

@@ -1,10 +1,11 @@
 import { nodeLines } from "../lib/nodeLines.js";
 import { generationClass } from "./generation.js";
 import { Icon } from "./Icon.jsx";
-import { Descendants } from "./Tree.jsx";
+import { Toggle } from "./Tree.jsx";
 
-// One person at a time: ancestors above, children below.
-export function PhoneTree({ family, root, person, editing, settings, onSelect, onTask, onDetails }) {
+// One person at a time: ancestors above, children below. Each child can be
+// opened in place to show their own children.
+export function PhoneTree({ family, root, person, editing, settings, expanded, onSelect, onTask, onDetails }) {
   const path = family.pathTo(person.id);
   const first = path.indexOf(root);
   const children = family.childrenOf(person.id);
@@ -25,19 +26,10 @@ export function PhoneTree({ family, root, person, editing, settings, onSelect, o
         </div>
       </div>
       <div className="children">
-        {children.map(child => {
-          const descendants = family.countDescendants(child.id);
-          return (
-            <button key={child.id} className={`child ${generationClass(path.length + 1)}`} onClick={() => onSelect(child.id)}>
-              <span>
-                <span className="tile-name">{child.name}</span>
-                {nodeLines(child, settings).map(line => <span key={line} className="tile-line">{line}</span>)}
-                {family.spouseText(child)}
-              </span>
-              {descendants > 0 && <Descendants count={descendants} />}
-            </button>
-          );
-        })}
+        {children.map(child => (
+          <Child key={child.id} family={family} person={child} generation={path.length + 1} settings={settings}
+            expanded={expanded} onSelect={onSelect} />
+        ))}
         {!children.length && <p className="soft">Chưa ghi nhận con.</p>}
         {editing && (
           <button className="add-button" onClick={() => onTask({ type: "child", id: person.id })}>
@@ -46,6 +38,31 @@ export function PhoneTree({ family, root, person, editing, settings, onSelect, o
         )}
       </div>
     </section>
+  );
+}
+
+function Child({ family, person, generation, settings, expanded, onSelect }) {
+  const count = family.countDescendants(person.id);
+  const open = count > 0 && expanded.isOpen(person.id);
+  return (
+    <>
+      <div className={`child ${generationClass(generation)}`}>
+        <button className="child-main" onClick={() => onSelect(person.id)}>
+          <span className="tile-name">{person.name}</span>
+          {nodeLines(person, settings).map(line => <span key={line} className="tile-line">{line}</span>)}
+          {family.spouseText(person)}
+        </button>
+        {count > 0 && <Toggle person={person} count={count} open={open} vertical onToggle={expanded.set} />}
+      </div>
+      {open && (
+        <div className="children">
+          {family.childrenOf(person.id).map(child => (
+            <Child key={child.id} family={family} person={child} generation={generation + 1} settings={settings}
+              expanded={expanded} onSelect={onSelect} />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 

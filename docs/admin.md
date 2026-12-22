@@ -13,6 +13,12 @@ Visitors can look at everything without an account. Admins sign in with a userna
 7. Esc does not close a window with unsaved changes; press **Hủy** to drop them.
 8. **Đăng xuất** signs out.
 
+## Browsing the tree
+
+Selecting someone shows their children; branches opened before stay open. The number on a tile is the count of descendants, and pressing it opens or closes that branch without selecting the person. **Mở tất cả** opens everyone, **Thu gọn** leaves only the way to the selected person.
+
+**Ngang** puts each generation in a column, **Dọc** in a row, with the ancestor on top. The choice stays on that device. Phones always show the tree downwards, and branches open in place.
+
 ## Starting the tree from one person
 
 **Xem cây từ người này** in the details panel makes that person the first column, for visitors and admins alike. Generation numbers stay the real ones. **Xem từ cụ tổ** brings the whole tree back, and so does opening someone outside the shown part. Nothing in the database changes.
