@@ -75,12 +75,21 @@ async function press(page, name) {
   if (page.viewportSize().width < 760) await button(page, "Menu").click();
   await button(page, name).click();
 }
-async function exportFile(page, scope, format, extras = []) {
+// `branches` are the only names to tick; without them the whole tree is saved.
+async function exportFile(page, branches, format, extras = []) {
   await press(page, "Xuất");
-  await page.getByRole("radio", { name: scope }).check();
+  if (branches.length) {
+    await page.getByRole("radio", { name: "Chọn nhánh" }).check();
+    for (const chip of await page.getByRole("button", { name: /^Bỏ nhánh/ }).all()) await chip.click();
+    const search = page.getByRole("searchbox", { name: "Tìm nhánh để xuất" });
+    for (const name of branches) {
+      await search.fill(name);
+      await page.locator(".branch-list").getByRole("checkbox", { name }).first().check();
+    }
+  } else await page.getByRole("radio", { name: "Toàn bộ cây, 232 người" }).check();
   await page.getByRole("radio", { name: format }).check();
   for (const extra of extras) await page.getByLabel(extra).check();
-  if (scope.startsWith("Nhánh")) await shot(page, `export-${page.viewportSize().width}`);
+  if (branches.length) await shot(page, `export-${page.viewportSize().width}`);
   const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Tải xuống").click()]);
   await toast(page, "Đã tạo tệp.");
   if (shots) await file.saveAs(`${shots}/${page.viewportSize().width}-${file.suggestedFilename()}`);
@@ -255,30 +264,71 @@ try {
   });
 
   await step("export the whole tree and one branch, as PDF and PNG", async () => {
-    const whole = await exportFile(page, "Toàn bộ cây, 232 người", "PDF, để in");
+    const whole = await exportFile(page, [], "PDF, để in");
     assert.equal(whole.name, "gia-pha-toan-bo.pdf");
     assert.equal(whole.data.subarray(0, 5).toString(), "%PDF-");
-    const branch = await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "PNG, ảnh để gửi");
-    const detailed = await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "PNG, ảnh để gửi", ["Tên tự, hiệu"]);
+    const branch = await exportFile(page, ["Nguyễn Văn Tráng"], "PNG, ảnh để gửi");
+    const detailed = await exportFile(page, ["Nguyễn Văn Tráng"], "PNG, ảnh để gửi", ["Tên tự, hiệu"]);
     assert.ok(detailed.data.readUInt32BE(20) > branch.data.readUInt32BE(20), "extra lines make the picture taller");
     assert.equal(await page.locator(".tile", { hasText: "Hiệu Phúc Ngôn" }).count(), 0, "the screen keeps its own settings");
     assert.equal(branch.name, "gia-pha-nguyen-van-trang.png");
     assert.equal(branch.data.subarray(1, 4).toString(), "PNG");
     assert.ok(branch.data.readUInt32BE(16) > 1000, "wide enough to read");
     if (shots) {
-      await exportFile(page, "Toàn bộ cây, 232 người", "PNG, ảnh để gửi", ["Tên tự, hiệu"]);
-      await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "PDF, để in");
+      await exportFile(page, [], "PNG, ảnh để gửi", ["Tên tự, hiệu"]);
+      await exportFile(page, ["Nguyễn Văn Tráng"], "PDF, để in");
     }
   });
 
+  await step("export several branches at once, without repeating anyone", async () => {
+    await button(page, "Xuất").click();
+    await page.getByRole("radio", { name: "Chọn nhánh" }).check();
+    await button(page, "Bỏ nhánh Nguyễn Văn Tráng").click(); // The selected person was ticked.
+    await page.getByText("Chưa chọn nhánh nào.").waitFor();
+    await button(page, "Tải xuống").click();
+    await page.getByRole("alert").getByText("Hãy đánh dấu ít nhất một nhánh.").waitFor();
+    const search = page.getByRole("searchbox", { name: "Tìm nhánh để xuất" });
+    const list = page.locator(".branch-list");
+    assert.equal(await list.getByRole("checkbox").count(), 231);
+    await search.fill("khong co ai");
+    await list.getByText("Không tìm thấy ai có tên này.").waitFor();
+    await search.press("Enter"); // Does not start the export.
+    await search.press("Escape"); // Clears the field and keeps the window open.
+    assert.equal(await search.inputValue(), "");
+    await search.fill("nguyen van trang");
+    await list.getByRole("checkbox", { name: "Nguyễn Văn Tráng" }).check();
+    await search.fill("cai con");
+    await list.getByRole("checkbox", { name: "Cai Cỏn" }).check();
+    await page.getByText("Đã chọn 2 nhánh, 34 người.").waitFor();
+    await shot(page, "export-branches");
+    await search.fill("nguyen van cuong");
+    await list.locator("label", { hasText: "Đời 3" }).getByRole("checkbox", { name: "Nguyễn Văn Cường" }).check();
+    await search.fill("nguyen van trang");
+    await list.getByText("Đã có trong nhánh Nguyễn Văn Cường").waitFor(); // His father brings him along.
+    assert.ok(await list.getByRole("checkbox", { name: "Nguyễn Văn Tráng" }).isDisabled());
+    await page.getByText("Đã chọn 2 nhánh").waitFor();
+    await button(page, "Hủy").click();
+
+    const both = ["Nguyễn Văn Tráng", "Cai Cỏn"];
+    const pdf = await exportFile(page, both, "PDF, để in");
+    assert.equal(pdf.name, "gia-pha-2-nhanh.pdf");
+    assert.ok(pdf.data.includes("/Count 2"), "a page for each branch");
+    const picture = await exportFile(page, both, "PNG, ảnh để gửi");
+    assert.equal(picture.name, "gia-pha-2-nhanh.png");
+    const table = await exportFile(page, both, "CSV, bảng để mở bằng Excel");
+    const ids = table.data.toString().trim().split("\r\n").slice(1).map(row => row.split(",")[0]);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.ok(ids.length >= 34);
+  });
+
   await step("export a table and a GEDCOM file", async () => {
-    const table = await exportFile(page, "Toàn bộ cây, 232 người", "CSV, bảng để mở bằng Excel");
+    const table = await exportFile(page, [], "CSV, bảng để mở bằng Excel");
     assert.equal(table.name, "gia-pha-toan-bo.csv");
     assert.equal(table.data.toString().trim().split("\r\n").length, 281);
-    const branch = await exportFile(page, "Nhánh Nguyễn Văn Tráng, 15 người", "GEDCOM, cho phần mềm gia phả khác");
+    const branch = await exportFile(page, ["Nguyễn Văn Tráng"], "GEDCOM, cho phần mềm gia phả khác");
     assert.equal(branch.name, "gia-pha-nguyen-van-trang.ged");
     assert.equal(branch.data.toString().match(/ INDI/g).length, 17);
-    if (shots) await exportFile(page, "Toàn bộ cây, 232 người", "GEDCOM, cho phần mềm gia phả khác");
+    if (shots) await exportFile(page, [], "GEDCOM, cho phần mềm gia phả khác");
   });
 
   await step("parents and siblings lead on, and the address follows with back and forward", async () => {
@@ -599,7 +649,7 @@ try {
     await page.locator(".panel .search-results button").first().click();
     await page.locator(".relation-term").waitFor();
     await shot(page, "phone-compare");
-    await exportFile(page, "Nhánh Nguyễn Thị Lượng, 26 người", "PDF, để in");
+    await exportFile(page, ["Nguyễn Thị Lượng"], "PDF, để in");
     await button(page, "Về cây").click();
     await page.locator(".current").waitFor();
     await button(page, "Lịch giỗ").click();

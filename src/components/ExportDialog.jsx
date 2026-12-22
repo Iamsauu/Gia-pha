@@ -1,17 +1,17 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { buildCsv, buildGedcom } from "../export/dataFiles.js";
 import { exportTree, fileName } from "../export/exportTree.js";
 import { ROOT_ID } from "../lib/family.js";
 import { saveFile } from "../lib/saveFile.js";
+import { BranchPicker } from "./BranchPicker.jsx";
 import { Dialog } from "./Dialog.jsx";
 import { TileOptions } from "./TileOptions.jsx";
 
-const count = (family, id) => family.countDescendants(id) + 1;
-
 export function ExportDialog({ family, person, root, settings, onClose, onDone }) {
-  // The whole tree, the part on screen and the selected person's branch, without repeats.
-  const branches = [...new Set([root, person])].filter(member => member.id !== ROOT_ID);
-  const [scope, setScope] = useState(root.id);
+  // Starts with the part on screen; the selected person is ticked for when a branch is wanted.
+  const [scope, setScope] = useState(root.id === ROOT_ID ? "all" : "branches");
+  const [chosen, setChosen] = useState([root.id === ROOT_ID ? person.id : root.id].filter(id => id !== ROOT_ID));
+  const branches = family.topmost(chosen);
   const [format, setFormat] = useState("pdf");
   const [options, setOptions] = useState(settings); // Starts as on screen; changes stay in this export.
   const isPicture = format === "pdf" || format === "png";
@@ -20,19 +20,24 @@ export function ExportDialog({ family, person, root, settings, onClose, onDone }
 
   async function save(event) {
     event.preventDefault();
+    const rootIds = scope === "all" ? [ROOT_ID] : branches;
+    if (!rootIds.length) {
+      setError("Hãy đánh dấu ít nhất một nhánh.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      if (isPicture) await exportTree(family, scope, format, options);
+      if (isPicture) await exportTree(family, rootIds, format, options);
       else {
         const [build, ending, type] = format === "csv" ? [buildCsv, "csv", "text/csv"] : [buildGedcom, "ged", "text/plain"];
-        saveFile(new Blob([build(family, family.withSpouses(scope))], { type }), `${fileName(family, scope)}.${ending}`);
+        saveFile(new Blob([build(family, rootIds.flatMap(family.withSpouses))], { type }), `${fileName(family, rootIds)}.${ending}`);
       }
       onDone();
     } catch (problem) {
       console.error(problem);
       setBusy(false);
-      setError("Không tạo được tệp trên thiết bị này. Thử xuất một nhánh nhỏ hơn.");
+      setError("Không tạo được tệp trên thiết bị này. Thử xuất ít người hơn.");
     }
   }
 
@@ -47,13 +52,12 @@ export function ExportDialog({ family, person, root, settings, onClose, onDone }
       <form onSubmit={save}>
         <fieldset className="choices" disabled={busy}>
           <legend>Phạm vi</legend>
-          {choice("scope", ROOT_ID, scope, setScope, `Toàn bộ cây, ${count(family, ROOT_ID)} người`)}
-          {branches.map(member => (
-            <Fragment key={member.id}>
-              {choice("scope", member.id, scope, setScope, `Nhánh ${member.name}, ${count(family, member.id)} người`)}
-            </Fragment>
-          ))}
-          {!branches.length && <p className="soft">Để xuất một nhánh, hãy chọn người đó trên cây trước.</p>}
+          {choice("scope", "all", scope, setScope, `Toàn bộ cây, ${family.byGeneration.length} người`)}
+          {choice("scope", "branches", scope, setScope, "Chọn nhánh")}
+          {scope === "branches" && (
+            <BranchPicker family={family} chosen={chosen} branches={branches}
+              onChange={ids => { setChosen(ids); setError(""); }} />
+          )}
         </fieldset>
         <fieldset className="choices" disabled={busy}>
           <legend>Định dạng</legend>
@@ -61,6 +65,9 @@ export function ExportDialog({ family, person, root, settings, onClose, onDone }
           {choice("format", "png", format, setFormat, "PNG, ảnh để gửi")}
           {choice("format", "csv", format, setFormat, "CSV, bảng để mở bằng Excel")}
           {choice("format", "gedcom", format, setFormat, "GEDCOM, cho phần mềm gia phả khác")}
+          {isPicture && scope === "branches" && branches.length > 1 && (
+            <p className="soft">{format === "pdf" ? "Mỗi nhánh nằm trên một trang." : "Các nhánh nằm lần lượt trong một ảnh."}</p>
+          )}
         </fieldset>
         {isPicture && (
           <TileOptions family={family} options={options} disabled={busy}

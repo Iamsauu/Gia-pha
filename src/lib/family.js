@@ -122,6 +122,14 @@ export function createFamily(everyone) {
   // A person and all their descendants, each followed by their spouses.
   const withSpouses = id => [get(id), ...spousesOf(id), ...childrenOf(id).flatMap(child => withSpouses(child.id))];
 
+  // Everyone born into the family, oldest generation first.
+  const byGeneration = get(ROOT_ID) ? [get(ROOT_ID)] : [];
+  for (const person of byGeneration) byGeneration.push(...childrenOf(person.id));
+
+  // These branches in the order of the tree, without those inside another one.
+  const topmost = ids => byGeneration.map(person => person.id)
+    .filter(id => ids.includes(id) && !ids.some(other => other !== id && isWithin(id, other)));
+
   const siblingsOf = person => childrenOf(person.parentId).filter(child => child.id !== person.id);
 
   // Why a person cannot be deleted; empty when they can.
@@ -137,7 +145,7 @@ export function createFamily(everyone) {
   }
 
   return {
-    members, get, childrenOf, spousesOf, pathTo, generationOf, isWithin, withSpouses, siblingsOf, countDescendants, birthPlace,
+    members, byGeneration, topmost, get, childrenOf, spousesOf, pathTo, generationOf, isWithin, withSpouses, siblingsOf, countDescendants, birthPlace,
     spouseText, describe, search, childGroups, deleteBlockers,
     generations: Math.max(0, ...members.filter(member => !member.spouseOf).map(member => generationOf(member.id)))
   };

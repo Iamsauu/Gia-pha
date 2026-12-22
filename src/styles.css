@@ -363,6 +363,18 @@ dialog progress { width: 100%; accent-color: #2a6478; }
 .choices legend { padding: 0; font-weight: 600; }
 .choices .check { margin: 0; font-weight: 400; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; }
+.branches { margin: 4px 0 0 30px; }
+.branches .search { max-width: none; }
+.branches .search input { border: 1px solid var(--soft); }
+.branch-list { height: 232px; margin: 8px 0 10px; padding: 0 12px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--field); }
+.branch-list .check { padding: 6px 0; line-height: 1.35; }
+.branch-list .check + .check { border-top: 1px solid var(--line); }
+.branch-list input { flex: none; }
+.branch-list small { display: block; color: var(--soft); font-size: 13px; }
+.branch-list p { padding: 12px 0; }
+.branches .chips { max-height: 150px; margin-top: 8px; overflow: auto; }
+.branches .chips button { gap: 8px; }
+.branches .chips span { font-size: 20px; line-height: 1; }
 .check-note { padding-left: 30px; font-size: 14px; }
 .check input { width: 20px; height: 20px; margin: 0; accent-color: #2a6478; }
 .error { margin-top: 14px; color: var(--danger); font-weight: 600; }

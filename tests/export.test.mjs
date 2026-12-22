@@ -46,10 +46,17 @@ test("the page is the smallest one that keeps names readable, turned to fit", ()
 });
 
 test("the PDF index points at every object", async () => {
-  const blob = buildPdf(new Uint8Array([1, 2, 3, 200]), { width: 10, height: 20 }, { width: 100, height: 200 });
+  const page = size => ({ jpeg: new Uint8Array([1, 2, 3, 200]), pixels: { width: 10, height: 20 }, size });
+  const blob = buildPdf([page({ width: 100, height: 200 }), page({ width: 200, height: 100 })]);
   const text = Buffer.from(await blob.arrayBuffer()).toString("latin1");
   const entries = [...text.matchAll(/(\d{10}) 00000 n/g)].map(match => Number(match[1]));
-  assert.equal(entries.length, 5);
+  assert.equal(entries.length, 8, "a catalog, a list of pages, and three objects for each page");
+  assert.ok(text.includes("/Kids [3 0 R 6 0 R] /Count 2"));
+  for (const [index, box] of ["595.28 841.89", "841.89 595.28"].entries()) {
+    const start = 3 + 3 * index;
+    const object = text.slice(entries[start - 1], entries[start]);
+    assert.ok(object.includes(`[0 0 ${box}]`) && object.includes(`/Tree ${start + 1} 0 R`) && object.includes(`/Contents ${start + 2} 0 R`));
+  }
   entries.forEach((offset, index) => assert.ok(text.slice(offset).startsWith(`${index + 1} 0 obj`)));
   assert.ok(text.slice(Number(text.match(/startxref\n(\d+)/)[1])).startsWith("xref"));
 });
