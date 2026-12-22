@@ -11,6 +11,10 @@ Visitors can look at everything without an account. Admins sign in with a userna
 5. If another admin changed the same person in the meantime, the save is refused and nothing is overwritten.
 6. **Đăng xuất** signs out.
 
+## Starting the tree from one person
+
+**Xem cây từ người này** in the details panel makes that person the first column, for visitors and admins alike. Generation numbers stay the real ones. **Xem từ cụ tổ** brings the whole tree back, and so does opening someone outside the shown part. Nothing in the database changes.
+
 ## Who is an admin
 
 An admin is a Firebase account whose **User UID** is the ID of a document in the Firestore `admins` collection. Both are made in the Firebase console, never from the site, and `firestore.rules` enforces it. Signing in without that document gives no access.

@@ -128,13 +128,13 @@ button:disabled { cursor: default; opacity: .65; }
 .search-results small { display: block; color: var(--soft); font-size: 13px; font-weight: 400; }
 .search-results p { padding: 14px; }
 
-.admin-bar {
+.notice-bar {
   flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 6px 24px;
   border-bottom: 1px solid var(--line); background: var(--tile); font-size: 14px;
 }
-.admin-bar > span { flex: 1 1 240px; }
-.admin-bar .button { font-size: 14px; }
-.admin-bar .button:not(.primary):hover { background: var(--page); }
+.notice-bar > span { flex: 1 1 240px; }
+.notice-bar .button { font-size: 14px; }
+.notice-bar .button:not(.primary):hover { background: var(--page); }
 
 .toast:not(:empty) {
   position: fixed; pointer-events: none; left: 50%; bottom: 24px; z-index: 10; translate: -50%; max-width: calc(100vw - 32px); padding: 12px 18px;
@@ -206,6 +206,7 @@ button:disabled { cursor: default; opacity: .65; }
 .panel h2 + p { margin-top: 6px; }
 .panel h3 { margin: 22px 0 6px; font-size: 16px; font-weight: 600; }
 .panel > .link:first-child { margin-left: -4px; }
+.set-root { margin-top: 14px; }
 .notes { margin-top: 16px; }
 .source { margin-top: 14px; color: var(--soft); font-size: 13px; }
 .card { margin-top: 18px; padding: 14px 16px; border-radius: 6px; background: #0f3d4c; color: #fff; font-size: 14px; }
@@ -279,7 +280,7 @@ dialog progress { width: 100%; accent-color: #2a6478; }
   .header-bar { gap: 10px 8px; padding: 12px 16px; }
   .brand, .search { flex-basis: 100%; max-width: none; }
   .search { order: 3; }
-  .admin-bar { padding: 8px 16px; }
+  .notice-bar { padding: 8px 16px; }
   .panel { width: auto; padding: 12px 16px 32px; border-left: 0; }
   .overview { padding: 16px 16px 32px; }
   .overview-names button { min-height: 32px; margin-right: 16px; }

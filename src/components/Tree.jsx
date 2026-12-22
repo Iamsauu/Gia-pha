@@ -5,8 +5,9 @@ import { Icon } from "./Icon.jsx";
 
 const place = ({ x, y, width, height }) => ({ left: x, top: y, width, height });
 
-export function Tree({ family, person, editing, onSelect, onTask }) {
-  const branch = useMemo(() => layoutBranch(family, person.id, { editing }), [family, person.id, editing]);
+export function Tree({ family, root, person, editing, onSelect, onTask }) {
+  const branch = useMemo(() => layoutBranch(family, person.id, { editing, rootId: root.id }),
+    [family, person.id, root.id, editing]);
   const scroller = useRef(null);
   const selected = useRef(null);
 
@@ -14,7 +15,7 @@ export function Tree({ family, person, editing, onSelect, onTask }) {
   useLayoutEffect(() => {
     scroller.current.scrollLeft = scroller.current.scrollWidth;
     selected.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [person.id]);
+  }, [person.id, root.id]);
 
   return (
     <section className="tree" aria-label="Cây gia phả" ref={scroller}>

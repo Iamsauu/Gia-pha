@@ -22,6 +22,7 @@ export function App() {
   const [theme, toggleTheme] = useTheme();
   const [guest, browseAsGuest] = useGuest();
   const [selectedId, setSelectedId] = useState(ROOT_ID);
+  const [rootId, setRootId] = useState(ROOT_ID); // Whom the tree starts from.
   const [view, setView] = useState("tree"); // "tree" or "all"
   const [panel, setPanel] = useState("person"); // "person" or "compare"
   const [sheetOpen, setSheetOpen] = useState(false); // On phones the panel replaces the tree.
@@ -36,10 +37,13 @@ export function App() {
 
   const select = useCallback(id => {
     setSelectedId(id);
+    // Someone outside the shown part brings the whole tree back. A person who
+    // was just added may not have arrived yet; they are always inside.
+    if (family.get(id) && !family.isWithin(id, rootId)) setRootId(ROOT_ID);
     setView("tree");
     setPanel("person");
     setSheetOpen(false);
-  }, []);
+  }, [family, rootId]);
 
   async function signOut() {
     await store.signOut();
@@ -67,6 +71,7 @@ export function App() {
 
   // The selected person may have been deleted here or by another admin.
   const person = family.get(selectedId) || family.get(ROOT_ID);
+  const root = family.isWithin(person.id, rootId) ? family.get(rootId) : family.get(ROOT_ID);
   const showTree = view === "tree";
   const showPanel = showTree && (!phone || sheetOpen);
   const taskPerson = task && family.get(task.id);
@@ -81,12 +86,18 @@ export function App() {
     <div className="app">
       {header}
       <AdminBar database={database} family={family} onDone={setToast} />
+      {showTree && root.id !== ROOT_ID && (
+        <div className="notice-bar">
+          <span>Cây đang bắt đầu từ {root.name}, đời {family.generationOf(root.id)}.</span>
+          <button className="button" onClick={() => setRootId(ROOT_ID)}>Xem từ cụ tổ</button>
+        </div>
+      )}
       <main className="main">
         {showTree && !phone && (
-          <Tree family={family} person={person} editing={canEdit} onSelect={select} onTask={setTask} />
+          <Tree family={family} root={root} person={person} editing={canEdit} onSelect={select} onTask={setTask} />
         )}
         {showTree && phone && !sheetOpen && (
-          <PhoneTree family={family} person={person} editing={canEdit} onSelect={select} onTask={setTask}
+          <PhoneTree family={family} root={root} person={person} editing={canEdit} onSelect={select} onTask={setTask}
             onDetails={() => setSheetOpen(true)} />
         )}
         {view === "all" && <Overview family={family} onSelect={select} />}
@@ -100,6 +111,8 @@ export function App() {
             {panel === "compare"
               ? <ComparePanel key={person.id} family={family} person={person} onClose={() => setPanel("person")} />
               : <PersonPanel family={family} person={person} editing={canEdit} onSelect={select} onTask={setTask}
+                  onSetRoot={person.id === root.id || !family.childrenOf(person.id).length ? null
+                    : () => { setRootId(person.id); setSheetOpen(false); }}
                   onCompare={() => setPanel("compare")} />}
           </aside>
         )}

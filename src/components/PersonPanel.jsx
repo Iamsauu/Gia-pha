@@ -5,7 +5,7 @@ import { place } from "./PhoneTree.jsx";
 
 const lunarDate = person => `${person.deathDay} tháng ${person.deathMonth} âm lịch`;
 
-export function PersonPanel({ family, person, editing, onSelect, onTask, onCompare }) {
+export function PersonPanel({ family, person, editing, onSelect, onTask, onSetRoot, onCompare }) {
   const spouses = family.spousesOf(person.id);
   const word = spouseWord(person);
   return (
@@ -14,6 +14,7 @@ export function PersonPanel({ family, person, editing, onSelect, onTask, onCompa
       <p className="soft">{place(family, person, family.generationOf(person.id))}</p>
       {person.alias && <p>{person.alias}</p>}
       {person.adopted && <p>Con nuôi</p>}
+      {onSetRoot && <button className="button set-root" onClick={onSetRoot}>Xem cây từ người này</button>}
       {person.deathDay && <Anniversary person={person} />}
       {person.notes && <p className="notes">{person.notes}</p>}
 

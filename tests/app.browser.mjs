@@ -124,6 +124,25 @@ try {
     await shot(page, "person");
   });
 
+  await step("the tree can start from the selected person, and back", async () => {
+    await page.locator(".tile", { hasText: "Nguyễn Văn Cường" }).click();
+    await button(page, "Xem cây từ người này").click();
+    await page.getByText("Cây đang bắt đầu từ Nguyễn Văn Cường, đời 3.").waitFor();
+    assert.equal(await page.locator(".tile").first().locator(".tile-name").textContent(), "Nguyễn Văn Cường");
+    assert.match(await page.locator(".tree-heads div").first().textContent(), /^Đời 3/);
+    await page.locator(".tile", { hasText: "Nguyễn Văn Tráng" }).click();
+    assert.match(await page.locator(".tree-heads div").first().textContent(), /^Đời 3/, "stays while inside");
+    await shot(page, "root");
+    await button(page, "Xem từ cụ tổ").click();
+    await page.locator(".tile.selected", { hasText: "Nguyễn Văn Tráng" }).waitFor();
+    assert.match(await page.locator(".tree-heads div").first().textContent(), /^Đời 1/);
+    await page.locator(".tile", { hasText: "Nguyễn Văn Cường" }).click();
+    await button(page, "Xem cây từ người này").click();
+    await find(page, "cai con", "Cai Cỏn");
+    assert.equal(await page.getByText("Cây đang bắt đầu từ").count(), 0, "someone outside brings the whole tree back");
+    await find(page, "nguyen van trang", "Nguyễn Văn Tráng");
+  });
+
   await step("compare two people", async () => {
     await button(page, "So vai vế với người khác").click();
     await page.getByRole("combobox").selectOption("gen5_nguyen_van_ho");
@@ -286,6 +305,14 @@ try {
     await button(page, "Hủy").click();
     await button(page, "Xem chi tiết").click();
     await shot(page, "phone-details");
+    await button(page, "Xem cây từ người này").click();
+    await page.getByText("Cây đang bắt đầu từ Nguyễn Thị Lượng, đời 3.").waitFor();
+    assert.equal(await page.locator(".ancestor").count(), 0);
+    assert.ok(await fitsWidth(page));
+    await shot(page, "phone-root");
+    await button(page, "Xem từ cụ tổ").click();
+    assert.equal(await page.locator(".ancestor").count(), 2);
+    await button(page, "Xem chi tiết").click();
     await button(page, "So vai vế với người khác").click();
     await page.getByRole("combobox").selectOption("gen5_nguyen_van_ho");
     await page.locator(".relation-term").waitFor();

@@ -13,7 +13,7 @@ export function AdminBar({ database, family, onDone }) {
   if (source === "old-tree") text = "Dữ liệu còn ở dạng cũ, chưa sửa được. Hãy chuyển sang cơ sở dữ liệu mới trước.";
 
   return (
-    <div className="admin-bar">
+    <div className="notice-bar admin-bar">
       <span>{text}</span>
       {admin && source === "old-tree" && <button className="button primary" onClick={() => setImporting(true)}>Chuyển dữ liệu</button>}
       {admin && <button className="button" onClick={() => download(family.members)}>Tải bản sao JSON</button>}

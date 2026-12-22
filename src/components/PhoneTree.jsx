@@ -3,12 +3,13 @@ import { Icon } from "./Icon.jsx";
 import { Descendants } from "./Tree.jsx";
 
 // One person at a time: ancestors above, children below.
-export function PhoneTree({ family, person, editing, onSelect, onTask, onDetails }) {
+export function PhoneTree({ family, root, person, editing, onSelect, onTask, onDetails }) {
   const path = family.pathTo(person.id);
+  const first = path.indexOf(root);
   const children = family.childrenOf(person.id);
   return (
     <section className="phone-tree" aria-label="Cây gia phả">
-      {path.slice(0, -1).map((ancestor, index) => (
+      {path.map((ancestor, index) => index >= first && ancestor !== person && (
         <button key={ancestor.id} className={`ancestor ${generationClass(index + 1)}`} onClick={() => onSelect(ancestor.id)}>
           <span className="tile-name">{ancestor.name}</span><span>Đời {index + 1}</span>
         </button>

@@ -88,10 +88,18 @@ test("children are grouped by mother when there are several", () => {
   assert.deepEqual(small.childGroups(small.get("an")).map(group => group.title), ["2 con"]);
 });
 
+test("the tree can start from anyone and keeps the real generation numbers", () => {
+  const { columns, nodes } = layoutBranch(small, "an11", { rootId: "an" });
+  assert.deepEqual(columns.map(column => column.generation), [2, 3, 4, 5]);
+  assert.deepEqual(nodes.map(node => node.person.id), ["an", "an1", "an2", "an11", "an111"]);
+  assert.ok(small.isWithin("an11", "an") && small.isWithin("an", "an") && !small.isWithin("cuong1", "an"));
+});
+
 test("tiles never overlap or leave the canvas, for anyone, with and without editing", () => {
   for (const { id } of members.filter(member => !member.spouseOf)) {
-    for (const editing of [false, true]) {
-      const { nodes, add, width, height, columns } = layoutBranch(family, id, { editing });
+    const roots = family.pathTo(id).map(person => person.id);
+    for (const [editing, rootId] of roots.flatMap(root => [[false, root], [true, root]])) {
+      const { nodes, add, width, height, columns } = layoutBranch(family, id, { editing, rootId });
       const boxes = add ? [...nodes, { ...add, height: TILE.height }] : nodes;
       assert.equal(nodes.filter(node => node.selected).length, 1, id);
       assert.equal(Boolean(add), editing, id);
