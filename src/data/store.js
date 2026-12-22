@@ -1,46 +1,52 @@
-// Firestore storage and Google sign-in.
+// Firestore storage and sign-in with a username and password.
 import { initializeApp } from "firebase/app";
 import {
-  connectAuthEmulator, getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut
+  connectAuthEmulator, getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
 } from "firebase/auth";
 import {
   collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocFromServer, getDocsFromServer, getFirestore,
   limit, onSnapshot, query, runTransaction, serverTimestamp, setDoc, where
 } from "firebase/firestore";
 import { convertTree } from "../lib/convertTree.js";
-import { ConflictError } from "./errors.js";
+import { emailFor, usernameOf } from "../lib/username.js";
+import { ConflictError, NotAdminError } from "./errors.js";
 
 const fromSnapshot = snapshot => ({ id: snapshot.id, ...snapshot.data() });
 
-export function createStore(config, emulatorUser) {
+export function createStore(config, useEmulator) {
   const app = initializeApp(config);
   const auth = getAuth(app);
   const db = getFirestore(app);
-  if (import.meta.env.DEV && emulatorUser) {
+  if (import.meta.env.DEV && useEmulator) {
     connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
     connectFirestoreEmulator(db, "127.0.0.1", 8080);
   }
   const members = collection(db, "members");
   const loadedMark = doc(db, "meta", "members"); // Written once every person has been copied.
 
-  return {
-    onUserChange: callback => onAuthStateChanged(auth, callback),
+  // Admins are documents in "admins", keyed by user ID.
+  const isAdmin = async user => (await getDoc(doc(db, "admins", user.uid))).exists();
 
-    signIn() {
-      if (import.meta.env.DEV && emulatorUser) {
-        const token = JSON.stringify({ sub: emulatorUser, email: emulatorUser, email_verified: true });
-        return signInWithCredential(auth, GoogleAuthProvider.credential(token));
-      }
-      return signInWithPopup(auth, new GoogleAuthProvider());
+  return {
+    // Reports the signed-in admin's username, or null for everyone else.
+    onAdminChange(callback) {
+      return onAuthStateChanged(auth, async user => {
+        const allowed = Boolean(user) && await isAdmin(user).catch(error => {
+          console.warn("Không kiểm tra được quyền quản trị.", error);
+          return false;
+        });
+        if (auth.currentUser === user) callback(allowed ? usernameOf(user.email) : null);
+      });
+    },
+
+    async signIn(username, password) {
+      const { user } = await signInWithEmailAndPassword(auth, emailFor(username), password);
+      if (await isAdmin(user)) return;
+      await signOut(auth);
+      throw new NotAdminError();
     },
 
     signOut: () => signOut(auth),
-
-    // Admins are documents in "admins", keyed by lowercase email.
-    async isAdmin(user) {
-      if (!user?.email || !user.emailVerified) return false;
-      return (await getDoc(doc(db, "admins", user.email.toLowerCase()))).exists();
-    },
 
     // False before the switch, also while the published rules do not know "meta" yet.
     async hasMembers() {

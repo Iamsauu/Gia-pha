@@ -24,13 +24,16 @@ The site stores one Firestore document per person in `members`, including spouse
 
 ## Converting the old tree
 
-Do these in order. The live site keeps working after each step.
+Do these in order. Visitors can see the tree the whole time.
 
-1. Publish `firestore.rules` in the Firebase console. The previous site keeps working under them.
-2. Merge the React site. It shows the old tree, read-only.
-3. Sign in as an admin, press **Tải bản sao JSON** to keep a backup, then **Chuyển dữ liệu** and confirm. The site copies the latest `family/tree` into 280 records, reads them back and compares them, and only then writes `meta/members`. If it stops halfway, visitors still see the old tree and the copy can be run again.
+1. In the Firebase console, enable Email/Password sign-in and add the first admin; see [admin.md](admin.md#who-is-an-admin).
+2. Publish `firestore.rules`. From here the previous site is view only.
+3. Merge the React site. It shows the old tree, read-only.
+4. Sign in as an admin, press **Tải bản sao JSON** to keep a backup, then **Chuyển dữ liệu** and confirm. The site copies the latest `family/tree` into 280 records, reads them back and compares them, and only then writes `meta/members`. If it stops halfway, visitors still see the old tree and the copy can be run again.
 
-Once `meta/members` exists, the site reads `members` and admins can edit. `family/tree` and `history` stay as they were. Do not edit with the previous site after step 3; those changes would not be copied.
+Once `meta/members` exists, the site reads `members` and admins can edit. `family/tree` and `history` stay as they were.
+
+Afterwards, disable Google under Authentication > Sign-in method and delete the old entries in `admins` that have an email address as their ID.
 
 To go back to the old tree, delete `meta/members` in the console. The next copy fails its check if people were added in the meantime, so delete the `members` collection first.
 

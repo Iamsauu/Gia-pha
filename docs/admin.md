@@ -1,10 +1,10 @@
 # Admin Editing
 
-Admins sign in with Google and add, edit and delete people directly on the tree. The data is in Firebase Firestore, one document per person; see [members.md](members.md). If the database cannot be read, the site shows the copy bundled with it, read-only, and says so.
+Visitors can look at everything without an account. Admins sign in with a username and password to add, edit and delete people directly on the tree. The data is in Firebase Firestore, one document per person; see [members.md](members.md). If the database cannot be read, the site shows the copy bundled with it, read-only, and says so.
 
 ## Using it
 
-1. Press **Quản trị** and sign in with Google.
+1. Sign in on the first page. **Tiếp tục với tư cách khách** opens the tree without an account, view only; the choice is remembered on that device. **Đăng nhập** in the header returns to the first page.
 2. The selected person gets **Sửa** and **Xóa**, and **+ Thêm con** appears among their children. Wives and husbands are added, edited and deleted in the details panel.
 3. Every change opens a confirmation listing the old and new values. Nothing is written until **Xác nhận lưu** is pressed.
 4. Someone who still has children, a wife or a husband on the tree cannot be deleted; remove or change those first. A deletion cannot be undone.
@@ -13,21 +13,30 @@ Admins sign in with Google and add, edit and delete people directly on the tree.
 
 ## Who is an admin
 
-An admin is a Google account whose email (in lowercase) is the ID of a document in the Firestore `admins` collection. The list lives in the database, not in the code, and `firestore.rules` stops anyone from adding themselves from the website. To add or remove an admin, add or delete that document in the Firebase console.
+An admin is a Firebase account whose **User UID** is the ID of a document in the Firestore `admins` collection. Both are made in the Firebase console, never from the site, and `firestore.rules` enforces it. Signing in without that document gives no access.
+
+Firebase only knows email addresses, so the site adds `@gia-pha.local` to the username: `quantri` signs in as `quantri@gia-pha.local`.
+
+To add an admin:
+
+1. **Authentication** > Users > **Add user**: enter `<username>@gia-pha.local` in lowercase and a strong password.
+2. Copy the **User UID** of the new account.
+3. **Firestore** > Data > `admins` > **Add document**: paste the User UID as the document ID and add any field, for example `name`.
+
+To remove an admin, delete that document and the account. These usernames have no mailbox, so a forgotten password cannot be reset by email: delete the account and add it again, with the new User UID in `admins`. An account made with a real email address also works, signs in with that address, and can be sent a reset email from the console.
 
 ## One-time Firebase setup
 
 The free Spark plan is enough; it needs no billing account.
 
 1. In the [Firebase console](https://console.firebase.google.com/), create a project.
-2. **Authentication** > Get started > Sign-in method: enable **Google**. Under Settings > Authorized domains, add the site's domain (for GitHub Pages, `<user>.github.io`).
+2. **Authentication** > Sign-in method: enable **Email/Password**. No other method is used.
 3. **Firestore Database** > Create database in production mode. Pick a nearby location, such as `asia-southeast1`; it cannot be changed later.
 4. Firestore > **Rules**: replace the contents with `firestore.rules` from this repository and publish.
 5. Project settings > General > Your apps: add a **Web** app. Put each value of its `firebaseConfig` in a GitHub repository secret: `APIKEY`, `AUTHDOMAIN`, `PROJECTID`, `STORAGEBUCKET`, `MESSAGINGSENDERID`, `APPID` (Settings > Secrets and variables > Actions). The deploy workflow passes them to the build; they are never committed. For local work, copy `.env.example` to `.env.local` and fill in the key.
-6. Firestore > Data: start a collection `admins`, use the admin's Google email in lowercase as the document ID, and add any field (for example `name`).
-7. Open the site, click **Quản trị** and sign in with that account.
+6. Add an admin as described above.
 
-A new database starts from `family/tree`: a document with `data` (the text of `family_tree.json`), `version` 1, `updatedAt` and `updatedBy`. Then copy it into `members` as described in [members.md](members.md#converting-the-old-tree).
+A new database starts from `family/tree`: a document with `data` (the text of `family_tree.json`) and `version` 1. Then copy it into `members` as described in [members.md](members.md#converting-the-old-tree).
 
 ## API key
 

@@ -7,7 +7,7 @@ import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc } 
 import { convertTree } from "../src/lib/convertTree.js";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
-let env, admin, visitor, stranger, unverified;
+let env, admin, visitor, stranger;
 
 const person = (values = {}) => ({
   name: "Nguyễn Văn Thử", gender: "male", parentId: "root_ancestor", otherParentId: null,
@@ -23,11 +23,9 @@ before(async () => {
     projectId: "demo-giapha",
     firestore: { rules: read("../firestore.rules"), host: "127.0.0.1", port: 8080 }
   });
-  const login = (email, verified = true) =>
-    env.authenticatedContext(email, { email, email_verified: verified }).firestore();
-  admin = login("Admin@example.com");
-  stranger = login("other@example.com");
-  unverified = login("admin@example.com", false);
+  admin = env.authenticatedContext("admin-id", { email: "admin@gia-pha.local" }).firestore();
+  // Same email as the admin, but another account.
+  stranger = env.authenticatedContext("other-id", { email: "admin@gia-pha.local" }).firestore();
   visitor = env.unauthenticatedContext().firestore();
 });
 after(() => env.cleanup());
@@ -36,7 +34,7 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
-    await setDoc(doc(db, "admins/admin@example.com"), { name: "Admin" });
+    await setDoc(doc(db, "admins/admin-id"), { name: "Admin" });
     await save(db, "root_ancestor", ancestor());
     await save(db, "wife", spouse("root_ancestor"));
     await save(db, "child", person());
@@ -45,7 +43,7 @@ beforeEach(async () => {
 
 test("everyone can read, only admins can write", async () => {
   await assertSucceeds(getDocs(collection(visitor, "members")));
-  for (const db of [visitor, stranger, unverified]) {
+  for (const db of [visitor, stranger]) {
     await assertFails(save(db, "new", person()));
     await assertFails(save(db, "child", person({ name: "Khác" })));
     await assertFails(remove(db, "child"));
@@ -100,21 +98,20 @@ test("the loaded mark is written once, by an admin, with the server time", async
 
 test("admins cannot be listed or added from the site", async () => {
   await assertFails(getDocs(collection(admin, "admins")));
-  await assertFails(setDoc(doc(admin, "admins/other@example.com"), { name: "x" }));
+  await assertFails(setDoc(doc(admin, "admins/other-id"), { name: "x" }));
+  await assertSucceeds(getDoc(doc(stranger, "admins/other-id")));
+  await assertFails(getDoc(doc(stranger, "admins/admin-id")));
 });
 
-test("the current site's storage still works", async () => {
-  const tree = version => ({ data: "{}", version, updatedAt: serverTimestamp(), updatedBy: "Admin@example.com" });
-  await assertSucceeds(setDoc(doc(admin, "family/tree"), tree(1)));
-  await assertSucceeds(setDoc(doc(admin, "family/tree"), tree(2)));
-  await assertFails(setDoc(doc(admin, "family/tree"), tree(4)));
+test("the old tree can be read by everyone and changed by nobody", async () => {
   await assertSucceeds(getDoc(doc(visitor, "family/tree")));
+  await assertFails(setDoc(doc(admin, "family/tree"), { data: "{}", version: 1 }));
 });
 
 test("the whole converted tree loads under these rules and reads back unchanged", async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(context =>
-    setDoc(doc(context.firestore(), "admins/admin@example.com"), { name: "Admin" }));
+    setDoc(doc(context.firestore(), "admins/admin-id"), { name: "Admin" }));
   const members = convertTree(JSON.parse(read("../family_tree.json")));
   for (const { id, ...member } of members) {
     await assertSucceeds(save(admin, id, { ...member, updatedAt: serverTimestamp() }));

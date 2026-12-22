@@ -24,11 +24,23 @@ const readMember = async id => {
 };
 
 await env.clearFirestore();
+
+// Accounts are made in the Firebase console on the real project.
+const AUTH = "http://127.0.0.1:9099";
+await fetch(`${AUTH}/emulator/v1/projects/demo-giapha/accounts`, { method: "DELETE" });
+async function createAccount(email, password) {
+  const response = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password })
+  });
+  return (await response.json()).localId;
+}
+const adminId = await createAccount("quantri@gia-pha.local", "mat-khau-1");
+await createAccount("nguoila@gia-pha.local", "mat-khau-2");
 await direct(async db => {
-  await setDoc(doc(db, "admins/admin@example.com"), { name: "Admin" });
+  await setDoc(doc(db, "admins", adminId), { name: "Admin" });
   await setDoc(doc(db, "family/tree"), {
     data: JSON.stringify(JSON.parse(read("../family_tree.json"))), version: 1,
-    updatedAt: serverTimestamp(), updatedBy: "admin@example.com"
+    updatedAt: serverTimestamp(), updatedBy: "x"
   });
 });
 
@@ -37,16 +49,22 @@ await server.listen();
 const browser = await chromium.launch();
 const problems = [];
 
-async function open(user, options) {
+async function open(options) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.on("pageerror", error => problems.push(String(error)));
   page.on("console", message => { if (message.type() === "error") problems.push(message.text()); });
-  await page.goto(`http://127.0.0.1:8000/?emulator=${user}`);
-  await page.getByRole("heading", { level: 2 }).first().waitFor();
+  await page.goto(`http://127.0.0.1:8000/?emulator`);
+  await page.getByRole("heading", { name: "Đăng nhập quản trị" }).waitFor();
   return page;
 }
+async function signIn(page, username, password) {
+  await page.getByLabel("Tên đăng nhập").fill(username);
+  await page.getByLabel("Mật khẩu").fill(password);
+  await page.getByLabel("Mật khẩu").press("Enter");
+}
+const asGuest = page => button(page, "Tiếp tục với tư cách khách, chỉ xem").click();
 const shot = (page, name) => shots && page.screenshot({ path: `${shots}/${name}.png` });
 const button = (page, name, exact = true) => page.getByRole("button", { name, exact });
 const dialog = page => page.getByRole("dialog");
@@ -68,21 +86,32 @@ const step = async (name, work) => {
 };
 
 try {
-  let page = await open("stranger@example.com");
+  let page = await open();
 
-  await step("a visitor sees the old tree, read-only", async () => {
+  await step("wrong passwords and accounts outside the admin list are refused", async () => {
+    await shot(page, "login");
+    await button(page, "Đăng nhập").click();
+    await page.getByText("Cần nhập tên đăng nhập và mật khẩu.").waitFor();
+    await signIn(page, "quantri", "sai");
+    await page.getByText("Sai tên đăng nhập hoặc mật khẩu.").waitFor();
+    await signIn(page, "khong-co", "sai");
+    await page.getByText("Sai tên đăng nhập hoặc mật khẩu.").waitFor();
+    await signIn(page, "nguoila", "mat-khau-2");
+    await page.getByText("Tài khoản này không có quyền quản trị.").waitFor();
+    await shot(page, "login-error");
+    await page.reload();
+    await page.getByLabel("Tên đăng nhập").waitFor();
+    problems.length = 0; // Browsers log the refused requests.
+  });
+
+  await step("a guest sees the old tree, read-only, and is remembered", async () => {
+    await asGuest(page);
+    await page.locator(".tile").first().waitFor();
+    await page.reload();
     await page.getByText("Trưởng chi · 232 người qua 5 đời").waitFor();
     assert.equal(await page.getByText("Thêm con").count(), 0);
     assert.equal(await page.locator(".admin-bar").count(), 0);
     await shot(page, "visitor");
-  });
-
-  await step("a signed-in account outside the admin list cannot edit", async () => {
-    await button(page, "Quản trị").click();
-    await dialog(page).getByText("chưa có trong danh sách quản trị").waitFor();
-    await button(page, "Đã hiểu").click();
-    await button(page, "Đăng xuất").click();
-    await button(page, "Quản trị").waitFor();
   });
 
   await step("search without accents, by keyboard", async () => {
@@ -122,9 +151,10 @@ try {
   });
   await page.context().close();
 
-  page = await open("admin@example.com");
+  page = await open();
   await step("an admin copies the old tree into the new database after confirming", async () => {
-    await button(page, "Quản trị").click();
+    await signIn(page, "QuanTri", "mat-khau-1");
+    await page.getByText("Hãy chuyển sang cơ sở dữ liệu mới trước.").waitFor();
     assert.equal(await page.getByText("Thêm con").count(), 0, "the old tree stays read-only");
     await button(page, "Chuyển dữ liệu").click();
     await shot(page, "import");
@@ -222,17 +252,32 @@ try {
     const [download] = await Promise.all([page.waitForEvent("download"), button(page, "Tải bản sao JSON").click()]);
     assert.equal(JSON.parse(readFileSync(await download.path(), "utf8")).length, 280);
   });
+  await step("a signed-in admin stays signed in, and signing out returns to the login page", async () => {
+    await page.reload();
+    await page.getByText("Đang quản trị: quantri").waitFor();
+    await button(page, "Đăng xuất").click();
+    await page.getByLabel("Tên đăng nhập").waitFor();
+    await asGuest(page);
+    await page.locator(".tile").first().waitFor();
+    assert.equal(await page.getByText("Thêm con").count(), 0);
+  });
   await page.context().close();
 
-  page = await open("admin@example.com", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  page = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await step("phone: walk down the tree, open details, edit, compare", async () => {
+    assert.ok(await fitsWidth(page));
+    await shot(page, "phone-login");
+    await asGuest(page);
+    await page.locator(".current").waitFor();
     assert.ok(await fitsWidth(page));
     await shot(page, "phone");
     await page.locator(".child").first().click();
     await page.locator(".current h2", { hasText: "Nguyễn Văn Lượng" }).waitFor();
     await page.locator(".child").first().click();
     assert.equal(await page.locator(".ancestor").count(), 2);
-    await button(page, "Quản trị").click();
+    assert.equal(await page.getByText("Thêm con").count(), 0);
+    await button(page, "Đăng nhập").click();
+    await signIn(page, "quantri", "mat-khau-1");
     await button(page, "Thêm con").waitFor();
     await shot(page, "phone-admin");
     await button(page, "Sửa").click();

@@ -5,7 +5,7 @@ A Vietnamese family-tree site: React 19, built with Vite, data in Firebase Fires
 ## Structure
 
 - `src/App.jsx`: which screen, person and dialog is open. `src/components/`: one file per part of the screen. `src/styles.css`: all styles; see `DESIGN.md`.
-- `src/lib/`: plain functions without React or Firebase: `family.js` (lookups, tree layout, forms of address), `lunar.js` (Vietnamese lunar calendar), `memberForm.js` (edit form), `convertTree.js` (old nested tree to one record per person).
+- `src/lib/`: plain functions without React or Firebase: `family.js` (lookups, tree layout, forms of address), `lunar.js` (Vietnamese lunar calendar), `memberForm.js` (edit form), `username.js` (sign-in names), `convertTree.js` (old nested tree to one record per person).
 - `src/data/`: `store.js` is the only file that talks to Firebase; `useDatabase.js` chooses between the database, the old tree and the bundled copy.
 - `family_tree.json`: the data transcribed from the PDF, in the old nested format; also the bundled copy. See `docs/genealogy-data.md`.
 - `firestore.rules`: who may write, and what a valid person is. Publishing them is a manual step.
@@ -20,7 +20,7 @@ A Vietnamese family-tree site: React 19, built with Vite, data in Firebase Fires
 - `npm run test:app`: the whole site in a browser against the emulators. Also needs Playwright with Chromium (`npm install --no-save playwright`). `SCREENSHOTS=<folder>` keeps pictures.
 - `npm run build`: writes `dist/`.
 
-To try editing by hand without touching real data, run `npx firebase-tools emulators:start --project demo-giapha`, add a document `admins/admin@example.com`, and open `http://127.0.0.1:8000/?emulator=admin@example.com`.
+To try editing by hand without touching real data, run `npx firebase-tools emulators:start --project demo-giapha`, add an account and its `admins` document in the emulator (see `tests/app.browser.mjs`), and open `http://127.0.0.1:8000/?emulator`.
 
 ## Style
 

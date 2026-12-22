@@ -9,25 +9,37 @@ export function useIsPhone() {
   }, () => phone.matches);
 }
 
-const THEME_KEY = "theme";
-
-function savedTheme() {
+// Storage can be blocked by the browser; choices then last until the page is closed.
+function read(key) {
   try {
-    return localStorage.getItem(THEME_KEY);
+    return localStorage.getItem(key);
   } catch {
-    return null; // Storage can be blocked by the browser.
+    return null;
   }
 }
 
+function save(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Nothing to do.
+  }
+}
+
+// Remembered, so the family sees the login page only once on each device.
+export function useGuest() {
+  const [guest, setGuest] = useState(() => read("guest") === "yes");
+  return [guest, value => {
+    setGuest(value);
+    save("guest", value ? "yes" : "no");
+  }];
+}
+
 export function useTheme() {
-  const [theme, setTheme] = useState(() => (savedTheme() === "dark" ? "dark" : "light"));
+  const [theme, setTheme] = useState(() => (read("theme") === "dark" ? "dark" : "light"));
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch {
-      // The choice then lasts until the page is closed.
-    }
+    save("theme", theme);
   }, [theme]);
   return [theme, () => setTheme(current => (current === "dark" ? "light" : "dark"))];
 }

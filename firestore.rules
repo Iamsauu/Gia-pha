@@ -4,21 +4,13 @@ rules_version = '2';
 // Firestore > Rules, or with `firebase deploy --only firestore:rules`.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // An admin is a signed-in user with a verified email that has a document
-    // in /admins (document ID = the email in lowercase). Add admins in the
-    // Firebase console; nobody can do it from the site.
+    // An admin is a signed-in user whose user ID has a document in /admins.
+    // Add admins in the Firebase console; nobody can do it from the site.
+    // The user ID is used, not the email, because anyone could register an
+    // account with a chosen email through the public Firebase API.
     function isAdmin() {
       return request.auth != null
-        && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
-    }
-
-    function isValidTree() {
-      let tree = request.resource.data;
-      return tree.keys().hasOnly(["data", "version", "updatedAt", "updatedBy"])
-        && tree.data is string && tree.data.size() < 900000
-        && tree.updatedAt == request.time
-        && tree.updatedBy == request.auth.token.email;
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     // Family members: one document per person, including spouses.
@@ -94,30 +86,15 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Old storage, used by the previous site and read by the React site until /members is loaded.
-    // Everyone can read the tree; admins replace it one version at a time.
+    // The previous site's tree, read until /members is loaded. Nobody can change it.
     match /family/tree {
       allow read: if true;
-      allow create: if isAdmin() && isValidTree() && request.resource.data.version == 1;
-      allow update: if isAdmin() && isValidTree()
-        && request.resource.data.version == resource.data.version + 1;
-      allow delete: if false;
-    }
-
-    // Each save keeps the replaced tree here. Admins can read it; nobody can change it.
-    match /history/{entry} {
-      allow read: if isAdmin();
-      allow create: if isAdmin()
-        && request.resource.data.keys().hasOnly(["data", "version", "replacedAt", "replacedBy", "summary"])
-        && request.resource.data.replacedAt == request.time
-        && request.resource.data.replacedBy == request.auth.token.email;
-      allow update, delete: if false;
+      allow write: if false;
     }
 
     // A signed-in user may check only their own admin entry.
-    match /admins/{email} {
-      allow read: if request.auth != null && request.auth.token.email != null
-        && request.auth.token.email.lower() == email;
+    match /admins/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
       allow write: if false;
     }
   }

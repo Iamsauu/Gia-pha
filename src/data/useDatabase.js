@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { emulatorUser, firebaseConfig } from "./config.js";
+import { useEmulator, firebaseConfig } from "./config.js";
 
 const SLOW_MS = 4000;
 
@@ -10,15 +10,15 @@ const SLOW_MS = 4000;
 export function useDatabase() {
   const [store, setStore] = useState(null);
   const [data, setData] = useState({ members: null, source: null });
-  const [user, setUser] = useState(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [admin, setAdmin] = useState(null); // The signed-in admin's username.
+  const [adminChecked, setAdminChecked] = useState(false);
   const [round, setRound] = useState(0);
 
   useEffect(() => {
     let active = true;
     let loaded = false; // True once the database has answered with people.
     let stopMembers = () => {};
-    let stopUser = () => {};
+    let stopAdmin = () => {};
 
     async function showBundled(reason) {
       if (reason) console.warn("Không đọc được cơ sở dữ liệu, đang dùng bản lưu kèm trang.", reason);
@@ -31,27 +31,28 @@ export function useDatabase() {
     function show(members, source) {
       if (!active) return;
       loaded = true;
-      clearTimeout(slow);
       setData({ members, source });
     }
 
     // On a poor connection, show the bundled copy until the database answers.
-    const slow = setTimeout(showBundled, SLOW_MS);
+    const slow = setTimeout(() => {
+      if (!loaded) showBundled();
+      setAdminChecked(true);
+    }, SLOW_MS);
 
     async function connect() {
-      if (!firebaseConfig) return showBundled();
+      if (!firebaseConfig) {
+        setAdminChecked(true);
+        return showBundled();
+      }
       const { openStore } = await import("./openStore.js");
-      const opened = openStore(firebaseConfig, emulatorUser);
+      const opened = openStore(firebaseConfig, useEmulator);
       if (!active) return;
       setStore(opened);
-      stopUser = opened.onUserChange(async nextUser => {
-        const allowed = await opened.isAdmin(nextUser).catch(error => {
-          console.warn("Không kiểm tra được quyền quản trị.", error);
-          return false;
-        });
+      stopAdmin = opened.onAdminChange(username => {
         if (!active) return;
-        setUser(nextUser);
-        setIsAdmin(allowed);
+        setAdmin(username);
+        setAdminChecked(true);
       });
       if (await opened.hasMembers()) {
         if (!active) return;
@@ -63,12 +64,15 @@ export function useDatabase() {
       show(members, "old-tree");
     }
 
-    connect().catch(showBundled);
+    connect().catch(error => {
+      if (active) setAdminChecked(true);
+      return showBundled(error);
+    });
     return () => {
       active = false;
       clearTimeout(slow);
       stopMembers();
-      stopUser();
+      stopAdmin();
     };
   }, [round]);
 
@@ -77,5 +81,5 @@ export function useDatabase() {
     setRound(value => value + 1);
   }, []);
 
-  return { store, ...data, user, isAdmin, canEdit: isAdmin && data.source === "members", reload };
+  return { store, ...data, admin, adminChecked, canEdit: Boolean(admin) && data.source === "members", reload };
 }

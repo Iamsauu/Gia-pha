@@ -19,15 +19,6 @@ export function Dialog({ title, lead, busy = false, onClose, children }) {
   );
 }
 
-export function MessageDialog({ title, text, onClose }) {
-  return (
-    <Dialog title={title} onClose={onClose}>
-      <p>{text}</p>
-      <div className="dialog-actions"><button className="button" onClick={onClose}>Đã hiểu</button></div>
-    </Dialog>
-  );
-}
-
 export function describeError(error) {
   if (error.code === "permission-denied") return "Tài khoản này không còn quyền sửa, hoặc dữ liệu không hợp lệ. Chưa có gì được lưu.";
   return "Chưa lưu được. Kiểm tra kết nối mạng rồi thử lại.";

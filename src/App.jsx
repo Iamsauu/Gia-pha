@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDatabase } from "./data/useDatabase.js";
-import { useIsPhone, useTheme } from "./hooks.js";
+import { useGuest, useIsPhone, useTheme } from "./hooks.js";
 import { createFamily, ROOT_ID } from "./lib/family.js";
 import { AdminBar } from "./components/AdminBar.jsx";
 import { ComparePanel } from "./components/ComparePanel.jsx";
@@ -8,7 +8,7 @@ import { DeleteDialog } from "./components/DeleteDialog.jsx";
 import { EditDialog } from "./components/EditDialog.jsx";
 import { Header } from "./components/Header.jsx";
 import { Icon } from "./components/Icon.jsx";
-import { MessageDialog } from "./components/Dialog.jsx";
+import { LoginPage } from "./components/LoginPage.jsx";
 import { Overview } from "./components/Overview.jsx";
 import { PersonPanel } from "./components/PersonPanel.jsx";
 import { PhoneTree } from "./components/PhoneTree.jsx";
@@ -20,12 +20,12 @@ export function App() {
   const family = useMemo(() => (members ? createFamily(members) : null), [members]);
   const phone = useIsPhone();
   const [theme, toggleTheme] = useTheme();
+  const [guest, browseAsGuest] = useGuest();
   const [selectedId, setSelectedId] = useState(ROOT_ID);
   const [view, setView] = useState("tree"); // "tree" or "all"
   const [panel, setPanel] = useState("person"); // "person" or "compare"
   const [sheetOpen, setSheetOpen] = useState(false); // On phones the panel replaces the tree.
   const [task, setTask] = useState(null); // { type: "edit" | "child" | "spouse" | "delete", id }
-  const [message, setMessage] = useState(null);
   const [toast, setToast] = useState("");
 
   useEffect(() => {
@@ -41,27 +41,23 @@ export function App() {
     setSheetOpen(false);
   }, []);
 
-  async function signIn() {
-    try {
-      const { user } = await store.signIn();
-      if (!await store.isAdmin(user)) {
-        setMessage({
-          title: "Chưa có quyền quản trị",
-          text: `Tài khoản ${user.email} chưa có trong danh sách quản trị. Người quản lý gia phả cần thêm email này trước.`
-        });
-      }
-    } catch (error) {
-      if (["auth/popup-closed-by-user", "auth/cancelled-popup-request"].includes(error.code)) return;
-      console.error(error);
-      setMessage({ title: "Không đăng nhập được", text: "Kiểm tra kết nối mạng và cho phép trang mở cửa sổ mới, rồi thử lại." });
-    }
+  async function signOut() {
+    await store.signOut();
+    browseAsGuest(false);
+    setTask(null);
+  }
+
+  // Without a database there is nothing to sign in to.
+  if (store && !database.admin && !guest) {
+    if (!database.adminChecked) return <p className="loading" role="status">Đang tải gia phả…</p>;
+    return <LoginPage store={store} onGuest={() => browseAsGuest(true)} />;
   }
 
   const header = (
     <Header
-      family={family} view={view} theme={theme} user={database.user} canSignIn={Boolean(store)}
+      family={family} view={view} theme={theme} admin={database.admin} canSignIn={Boolean(store)}
       onView={next => { setView(next); setSheetOpen(false); setPanel("person"); }}
-      onSelect={select} onToggleTheme={toggleTheme} onSignIn={signIn} onSignOut={() => store.signOut()}
+      onSelect={select} onToggleTheme={toggleTheme} onSignIn={() => browseAsGuest(false)} onSignOut={signOut}
     />
   );
 
@@ -116,7 +112,6 @@ export function App() {
         <EditDialog family={family} mode={task.type} person={taskPerson} store={store} onClose={() => setTask(null)}
           onDone={(name, newId) => finish(`Đã lưu ${name}.`, task.type === "child" ? newId : null)} />
       )}
-      {message && <MessageDialog {...message} onClose={() => setMessage(null)} />}
       <div className="toast" role="status">{toast}</div>
     </div>
   );

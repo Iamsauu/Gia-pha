@@ -1,8 +1,8 @@
 const env = import.meta.env;
 
 // Local testing against the Firebase emulators, in `npm run dev` only:
-// http://127.0.0.1:8000/?emulator=admin@example.com
-export const emulatorUser = env.DEV ? new URLSearchParams(location.search).get("emulator") : null;
+// http://127.0.0.1:8000/?emulator
+export const useEmulator = env.DEV ? new URLSearchParams(location.search).has("emulator") : false;
 
 const values = {
   apiKey: env.VITE_FIREBASE_API_KEY,
@@ -14,7 +14,7 @@ const values = {
 };
 
 function readConfig() {
-  if (emulatorUser) return { apiKey: "demo", projectId: "demo-giapha", authDomain: "demo-giapha.firebaseapp.com" };
+  if (useEmulator) return { apiKey: "demo", projectId: "demo-giapha", authDomain: "demo-giapha.firebaseapp.com" };
   const trimmed = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value?.trim()]));
   return Object.values(trimmed).every(Boolean) ? trimmed : null;
 }

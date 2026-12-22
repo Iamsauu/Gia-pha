@@ -4,19 +4,19 @@ import { Dialog } from "./Dialog.jsx";
 // For admins: what can be edited right now, the backup, and the one-time copy
 // of the previous site's data. Visitors only see it when they read the bundled copy.
 export function AdminBar({ database, family, onDone }) {
-  const { source, isAdmin, user } = database;
+  const { source, admin } = database;
   const [importing, setImporting] = useState(false);
-  if (!isAdmin && source !== "bundled") return null;
+  if (!admin && source !== "bundled") return null;
 
-  let text = `Đang quản trị: ${user?.email}`;
+  let text = `Đang quản trị: ${admin}`;
   if (source === "bundled") text = "Không đọc được cơ sở dữ liệu. Đây là bản lưu kèm trang, có thể chưa có thay đổi mới nhất.";
   if (source === "old-tree") text = "Dữ liệu còn ở dạng cũ, chưa sửa được. Hãy chuyển sang cơ sở dữ liệu mới trước.";
 
   return (
     <div className="admin-bar">
       <span>{text}</span>
-      {isAdmin && source === "old-tree" && <button className="button primary" onClick={() => setImporting(true)}>Chuyển dữ liệu</button>}
-      {isAdmin && <button className="button" onClick={() => download(family.members)}>Tải bản sao JSON</button>}
+      {admin && source === "old-tree" && <button className="button primary" onClick={() => setImporting(true)}>Chuyển dữ liệu</button>}
+      {admin && <button className="button" onClick={() => download(family.members)}>Tải bản sao JSON</button>}
       {importing && (
         <ImportDialog database={database} onClose={() => setImporting(false)}
           onDone={count => { setImporting(false); onDone(`Đã chuyển ${count} người.`); database.reload(); }} />
