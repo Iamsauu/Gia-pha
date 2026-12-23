@@ -435,7 +435,16 @@ try {
   await step("overview lists everyone once and opens a person", async () => {
     await button(page, "Toàn bộ").click();
     assert.equal(await page.locator(".overview :is(h2, h3, h4, .overview-names) button").count(), 231);
+    // Every block starts below the one before, in one column.
+    for (const block of [".overview-branch", ".overview-family"]) {
+      const boxes = await page.locator(block).evaluateAll(all => all.map(each => each.getBoundingClientRect().toJSON()));
+      assert.ok(boxes.every((box, index) => !index || (box.left === boxes[0].left && box.top >= boxes[index - 1].bottom)), block);
+    }
     await shot(page, "overview");
+    await page.locator(".overview").evaluate(list => { list.scrollTop = 900; });
+    assert.ok(await page.locator(".overview-branch h2").first().evaluate(heading =>
+      heading.getBoundingClientRect().top >= heading.closest(".overview").getBoundingClientRect().top), "the branch stays in view");
+    await page.locator(".overview").evaluate(list => { list.scrollTop = 0; });
     await page.getByText("Thống kê").click();
     await page.getByText("Đã có ngày giỗ").waitFor();
     await shot(page, "statistics");
