@@ -370,14 +370,27 @@ dialog progress { width: 100%; accent-color: #2a6478; }
 .choices .check { margin: 0; font-weight: 400; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; }
 .branches { margin: 4px 0 0 30px; }
-.branches .search { max-width: none; }
-.branches .search input { border: 1px solid var(--soft); }
-.branch-list { height: 232px; margin: 8px 0 10px; padding: 0 12px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--field); }
-.branch-list .check { padding: 6px 0; line-height: 1.35; }
-.branch-list .check + .check { border-top: 1px solid var(--line); }
-.branch-list input { flex: none; }
-.branch-list small { display: block; color: var(--soft); font-size: 13px; }
-.branch-list p { padding: 12px 0; }
+.dropdown { position: relative; margin-bottom: 8px; }
+.dropdown input {
+  display: block; width: 100%; height: 46px; padding: 0 48px 0 14px; border: 1px solid var(--soft); border-radius: 6px;
+  background: var(--field); font-size: 16px;
+}
+.dropdown > button { position: absolute; top: 1px; right: 1px; display: grid; place-items: center; width: 44px; height: 44px; }
+.dropdown input[aria-expanded="true"] + button .icon { rotate: 180deg; }
+.dropdown-list {
+  position: absolute; top: 50px; left: 0; right: 0; z-index: 1; max-height: 290px; overflow: auto; border: 1px solid var(--soft);
+  border-radius: 6px; background: var(--page); box-shadow: 0 12px 32px rgb(6 24 31 / .25);
+}
+.dropdown-list p { padding: 14px; }
+.option { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 7px 14px; font-weight: 500; line-height: 1.35; cursor: pointer; }
+.option + .option { border-top: 1px solid var(--line); }
+.option:is(:hover, .active) { background: var(--tile); }
+.option small { display: block; color: var(--soft); font-size: 13px; font-weight: 400; }
+.option[aria-disabled="true"] { color: var(--soft); cursor: default; }
+.tick { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--soft); border-radius: 4px; background: var(--field); }
+.option[aria-selected="true"] .tick { border-color: #2a6478; background: #2a6478; color: #fff; }
+.option[aria-disabled="true"] .tick { opacity: .5; }
+.tick .icon { width: 16px; height: 16px; }
 .branches .chips { max-height: 150px; margin-top: 8px; overflow: auto; }
 .branches .chips button { gap: 8px; }
 .branches .chips span { font-size: 20px; line-height: 1; }

@@ -81,11 +81,12 @@ async function exportFile(page, branches, format, extras = []) {
   if (branches.length) {
     await page.getByRole("radio", { name: "Chọn nhánh" }).check();
     for (const chip of await page.getByRole("button", { name: /^Bỏ nhánh/ }).all()) await chip.click();
-    const search = page.getByRole("searchbox", { name: "Tìm nhánh để xuất" });
+    const field = page.getByRole("combobox", { name: "Người đứng đầu nhánh" });
     for (const name of branches) {
-      await search.fill(name);
-      await page.locator(".branch-list").getByRole("checkbox", { name }).first().check();
+      await field.fill(name);
+      await page.getByRole("option", { name }).first().click();
     }
+    await field.press("Escape");
   } else await page.getByRole("radio", { name: "Toàn bộ cây, 232 người" }).check();
   await page.getByRole("radio", { name: format }).check();
   for (const extra of extras) await page.getByLabel(extra).check();
@@ -322,28 +323,39 @@ try {
     await page.getByText("Chưa chọn nhánh nào.").waitFor();
     await button(page, "Tải xuống").click();
     await page.getByRole("alert").getByText("Hãy đánh dấu ít nhất một nhánh.").waitFor();
-    const search = page.getByRole("searchbox", { name: "Tìm nhánh để xuất" });
-    const list = page.locator(".branch-list");
-    assert.equal(await list.getByRole("checkbox").count(), 231);
-    await search.fill("khong co ai");
-    await list.getByText("Không tìm thấy ai có tên này.").waitFor();
-    await search.press("Enter"); // Does not start the export.
-    await search.press("Escape"); // Clears the field and keeps the window open.
-    assert.equal(await search.inputValue(), "");
-    await search.fill("nguyen van trang");
-    await list.getByRole("checkbox", { name: "Nguyễn Văn Tráng" }).check();
-    await search.fill("nguyen thi don");
-    await list.locator("label", { hasText: "Nguyễn Văn Tráng" }).getByText("vợ Nguyễn Thị Dọn").waitFor(); // Found by his wife.
-    await search.fill("cai con");
-    await list.getByRole("checkbox", { name: "Cai Cỏn" }).check();
+    const field = page.getByRole("combobox", { name: "Người đứng đầu nhánh" });
+    const option = name => page.getByRole("option", { name });
+    const list = page.getByRole("listbox");
+    assert.equal(await list.count(), 0, "closed at first");
+    await field.click();
+    const heads = await page.getByRole("option").allTextContents();
+    assert.ok(heads.length > 20 && heads.length < 100, String(heads.length));
+    assert.ok(heads.every(text => !text.endsWith("· 1 người")), "only people with children");
+    await field.fill("khong co ai");
+    await list.getByText("Không có người đứng đầu nhánh nào có tên này.").waitFor();
+    await field.press("Enter"); // Does not start the export.
+    await field.press("Escape"); // Closes the list and keeps the window open.
+    assert.equal(await list.count(), 0);
+    assert.equal(await field.inputValue(), "");
+    await field.fill("nguyen thi don");
+    await option("Nguyễn Văn Tráng").getByText("vợ Nguyễn Thị Dọn").waitFor(); // Found by his wife.
+    await option("Nguyễn Văn Tráng").click();
+    await page.keyboard.type("cai con"); // Replaces the search before.
+    await field.press("Enter");
     await page.getByText("Đã chọn 2 nhánh, 34 người.").waitFor();
+    await field.press("Escape");
+    await field.press("ArrowDown");
     await shot(page, "export-branches");
-    await search.fill("nguyen van cuong");
-    await list.locator("label", { hasText: "Đời 3" }).getByRole("checkbox", { name: "Nguyễn Văn Cường" }).check();
-    await search.fill("nguyen van trang");
+    await field.press("ArrowDown");
+    assert.equal(await page.locator(".option.active").getAttribute("id"), await field.getAttribute("aria-activedescendant"));
+    await field.fill("nguyen van cuong");
+    await option("Nguyễn Văn Cường").filter({ hasText: "Đời 3" }).click();
+    await field.fill("nguyen van trang");
     await list.getByText("Đã có trong nhánh Nguyễn Văn Cường").waitFor(); // His father brings him along.
-    assert.ok(await list.getByRole("checkbox", { name: "Nguyễn Văn Tráng" }).isDisabled());
+    await option("Nguyễn Văn Tráng").click({ force: true }); // Changes nothing.
     await page.getByText("Đã chọn 2 nhánh").waitFor();
+    await page.getByRole("heading", { name: "Xuất cây gia phả" }).click();
+    assert.equal(await list.count(), 0, "closes after a click elsewhere");
     await button(page, "Hủy").click();
 
     const both = ["Nguyễn Văn Tráng", "Cai Cỏn"];

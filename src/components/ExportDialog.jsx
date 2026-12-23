@@ -8,9 +8,10 @@ import { Dialog } from "./Dialog.jsx";
 import { TileOptions } from "./TileOptions.jsx";
 
 export function ExportDialog({ family, person, root, settings, onClose, onDone }) {
-  // Starts with the part on screen; the selected person is ticked for when a branch is wanted.
+  // Starts with the part on screen; the selected person is ticked for when a branch is wanted, if they have children.
   const [scope, setScope] = useState(root.id === ROOT_ID ? "all" : "branches");
-  const [chosen, setChosen] = useState([root.id === ROOT_ID ? person.id : root.id].filter(id => id !== ROOT_ID));
+  const [chosen, setChosen] = useState([root.id === ROOT_ID ? person.id : root.id]
+    .filter(id => id !== ROOT_ID && family.childrenOf(id).length));
   const branches = family.topmost(chosen);
   const [format, setFormat] = useState("pdf");
   const [options, setOptions] = useState(settings); // Starts as on screen; changes stay in this export.
